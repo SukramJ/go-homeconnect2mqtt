@@ -125,13 +125,16 @@ func (d *Transport) Unsubscribe(ctx context.Context, filter string) error {
 // The birth and death markers are one publish each, and they are the
 // publishes an operator cannot afford to lose:
 //
-//   - mqtt.Breaker counts ErrNotConnected and ErrConnectionLost as
-//     failures, so a connection drop is exactly what opens it. Without
-//     this bypass the FIRST thing a reconnected daemon does — announce
-//     itself online — would fail fast with ErrCircuitOpen until a
-//     recovery probe 30 seconds later happened to succeed, and every
-//     entity in Home Assistant would sit unavailable in the meantime
-//     under `availability_mode: all`. A daemon that is demonstrably
+//   - mqtt.Breaker counts ErrConnectionLost as a failure: a connection
+//     drop fails every QoS 1 publish in flight with it at once, so a drop
+//     during a burst opens the circuit even when the reconnect follows at
+//     once. (A publish refused while the link is down, ErrNotConnected,
+//     is neutral since go-mqtt v1.9.0, so an outage alone no longer
+//     opens it.) Without this bypass the FIRST thing a reconnected
+//     daemon does — announce itself online — would then fail fast with
+//     ErrCircuitOpen until a recovery probe 30 seconds later happened to
+//     succeed, and every entity in Home Assistant would sit unavailable
+//     in the meantime under `availability_mode: all`. A daemon that is demonstrably
 //     connected and reporting nothing is the worst of the two states.
 //   - At shutdown the offline marker is the only one that goes out at
 //     all: a graceful DISCONNECT suppresses the Last Will, so a marker

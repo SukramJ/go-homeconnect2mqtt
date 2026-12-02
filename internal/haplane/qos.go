@@ -22,9 +22,10 @@ import (
 //
 // [publisher.QoSAtMostOnce] is 0x80, deliberately outside the wire's 0-2
 // range, precisely so "unset" and "deliberately at most once" cannot be
-// written the same way. This function is the one place the two
-// vocabularies meet, so there is one place to read and one place to
-// change.
+// written the same way. The mapping itself is the library's
+// publisher.QoSFromWire, so there is one copy of it; this function is the
+// one place this daemon calls it, and it adds only the int conversion and
+// the panic.
 //
 // MQTT_QOS is validated to 0..1 (internal/config/validate.go), so 2 is
 // unreachable from a config file; it is mapped anyway rather than folded
@@ -33,14 +34,10 @@ import (
 // composition-root mistake and panics at wiring time rather than becoming
 // a publish at a level nobody chose.
 func QoS(mqttQoS int) publisher.QoS {
-	switch mqttQoS {
-	case 0:
-		return publisher.QoSAtMostOnce
-	case 1:
-		return publisher.QoSAtLeastOnce
-	case 2:
-		return publisher.QoSExactlyOnce
-	default:
-		panic("haplane: MQTT_QOS = " + strconv.Itoa(mqttQoS) + " is not an MQTT quality-of-service level")
+	if mqttQoS >= 0 && mqttQoS <= 2 {
+		if q, err := publisher.QoSFromWire(byte(mqttQoS)); err == nil {
+			return q
+		}
 	}
+	panic("haplane: MQTT_QOS = " + strconv.Itoa(mqttQoS) + " is not an MQTT quality-of-service level")
 }

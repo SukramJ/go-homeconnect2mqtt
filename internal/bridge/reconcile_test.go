@@ -375,6 +375,12 @@ func TestSweepSparesADeclaredConfigOutsideThisBatch(t *testing.T) {
 // homeassistant/+/<slug>/+/config per device, both hard-wired to QoS 0)
 // with one window at MQTT_QOS. That is the single pinned value this step
 // moves, and this is the assertion that says so out loud.
+//
+// Since go-hamqtt v0.42.0 the window is the two config-topic filters
+// `<prefix>/+/+/config` and `<prefix>/+/+/+/config` instead of
+// `<prefix>/#` (go-hamqtt HQ-P1-peer-04, CHANGELOG "Runtime.Sweep and the
+// SupersedeObserved snapshot subscribe …"): they cover every config topic
+// form, and no longer Home Assistant's birth topic.
 func TestSweepWindowIsTheOnlyDiscoverySubscription(t *testing.T) {
 	shortWindow(t)
 	b, dev, _, rec := pinBridge(t)
@@ -395,15 +401,18 @@ func TestSweepWindowIsTheOnlyDiscoverySubscription(t *testing.T) {
 			windows = append(windows, f)
 		}
 	}
-	if len(windows) != 1 {
-		t.Fatalf("the sweep installed %d subscriptions under %s, want exactly 1: %v",
-			len(windows), pinPrefix, windows)
+	want := []string{pinPrefix + "/+/+/config", pinPrefix + "/+/+/+/config"}
+	if len(windows) != len(want) {
+		t.Fatalf("the sweep installed %d subscriptions under %s, want exactly %d (%v): %v",
+			len(windows), pinPrefix, len(want), want, windows)
 	}
-	if want := pinPrefix + "/#"; windows[0].Filter != want {
-		t.Errorf("snapshot filter = %q, want %q", windows[0].Filter, want)
-	}
-	if windows[0].QoS != int(pinQoS) {
-		t.Errorf("snapshot qos = %d, want %d (MQTT_QOS, publisher.Config's)", windows[0].QoS, int(pinQoS))
+	for i, w := range windows {
+		if w.Filter != want[i] {
+			t.Errorf("snapshot filter %d = %q, want %q", i, w.Filter, want[i])
+		}
+		if w.QoS != int(pinQoS) {
+			t.Errorf("snapshot qos of %s = %d, want %d (MQTT_QOS, publisher.Config's)", w.Filter, w.QoS, int(pinQoS))
+		}
 	}
 }
 

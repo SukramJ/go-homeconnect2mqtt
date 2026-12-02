@@ -240,14 +240,21 @@ func (s *subRecorder) publishedTopics() []string {
 // window unsubscribes on the way out: a pin that read the map could not
 // tell a sweep that ran from one that never started.
 //
+// Since go-hamqtt v0.42.0 a window (the sweep's, and the supersede step's
+// snapshot) is two subscriptions, `<prefix>/+/+/config` and
+// `<prefix>/+/+/+/config`, instead of one `<prefix>/#` (go-hamqtt
+// HQ-P1-peer-04). One window is counted once: by its first filter, which
+// every window subscribes exactly once.
+//
 // It matches the sweep's own filter exactly rather than the prefix, and
-// that is what makes it able to fail. Two other subscriptions live under
-// the discovery prefix — the Home Assistant birth topic, and the tombstone
-// read-back's `<prefix>/device/+/config` — and a prefix match would count
-// both, so "the sweep did not run" would be asserted by a list that is
-// never empty. See [subRecorder.bundleWindows] for the read-back's.
+// that is what makes it able to fail. Other subscriptions live under the
+// discovery prefix — the window's second filter, the Home Assistant birth
+// topic under the default prefix, and the tombstone read-back's
+// `<prefix>/device/+/config` — and a prefix match would count them, so
+// "the sweep did not run" would be asserted by a list that is never
+// empty. See [subRecorder.bundleWindows] for the read-back's.
 func (s *subRecorder) discoveryWindows(prefix string) []filterQoS {
-	return s.windowsMatching(func(f string) bool { return f == prefix+"/#" })
+	return s.windowsMatching(func(f string) bool { return f == prefix+"/+/+/config" })
 }
 
 // bundleWindows is every snapshot subscription the tombstone read-back

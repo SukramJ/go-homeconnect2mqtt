@@ -3,6 +3,9 @@
 # environment variable with the HC2M_ prefix (e.g. HC2M_MQTT_SERVER=...).
 
 # --- MQTT ---
+# MQTT_SERVER is a URL with a host; credentials go in MQTT_LOGIN and
+# MQTT_PASSWORD. A URL carrying them (tcp://user:pass@host:1883) or no host
+# is refused at connect (since go-mqtt 1.9.0; it used to drop them silently).
 MQTT_SERVER: "tcp://localhost:1883"
 MQTT_LOGIN: ""
 MQTT_PASSWORD: ""
@@ -35,6 +38,9 @@ MQTT_STATS_INTERVAL: 60  # seconds between <MQTT_TOPIC>/maintenance/stats; 0 = o
 # --- Home Assistant discovery ---
 HASS_ENABLE: true
 HASS_BASE_TOPIC: "homeassistant"
+# Home Assistant's birth message is watched on homeassistant/status whatever
+# HASS_BASE_TOPIC is: Home Assistant derives its default birth topic from its
+# default prefix, not from the discovery prefix.
 HASS_BIRTH_GRACETIME: 15
 HASS_DISCOVERY: "full"  # full = expose every feature (long tail disabled by default); curated = primary set only
 

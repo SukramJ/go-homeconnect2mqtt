@@ -143,6 +143,8 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 	var clientRef atomic.Pointer[mqtt.TCPClient]
 	plane := haplane.New(haLink, haPlaneConfig(cfg, inst, func() (uint32, bool) {
 		return brokerMaxPacketSize(clientRef.Load())
+	}, func(topic string, payload []byte, qos byte) (int, error) {
+		return publishSize(clientRef.Load(), topic, payload, qos)
 	}, logger))
 	will, err := plane.Will()
 	if err != nil {
@@ -168,7 +170,15 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 	// consecutive broker-side failures open the circuit, recovery is
 	// probed after 30s. The lifecycle's reconnect loop stays in charge
 	// of the link itself.
+	//
+	// SlowPublish is what lets it see a degraded broker at all: a state
+	// publish runs under a 5 s deadline (internal/bridge publishTimeout),
+	// below the client's 20 s AckTimeout, so against a broker that stops
+	// acknowledging it ends with context.DeadlineExceeded, never with
+	// mqtt.ErrAckTimeout — and a deadline is neutral unless SlowPublish
+	// is set (go-mqtt MQ-P4-api-140). See breakerSlowPublish.
 	breaker := mqtt.NewBreaker(client, mqtt.BreakerConfig{
+		SlowPublish: breakerSlowPublish,
 		OnStateChange: func(from, to mqtt.BreakerState) {
 			logger.Warn("homeconnect2mqtt.mqtt_breaker_state",
 				slog.String("from", from.String()),
@@ -327,6 +337,14 @@ func shutdownHAPlane(ctx context.Context, br discoveryStopper, plane *haplane.Pl
 	}
 }
 
+// breakerSlowPublish is mqtt.BreakerConfig.SlowPublish: a publish that
+// ends on its caller's deadline after running at least this long counts
+// toward opening the circuit. It sits below the bridge's 5 s publish
+// deadline, so a state publish that waited out its whole deadline counts,
+// and far above a healthy broker's acknowledgement time, so a merely slow
+// broker does not open the circuit.
+const breakerSlowPublish = 4 * time.Second
+
 // haPlaneConfig builds the Home Assistant publish plane's configuration.
 //
 // A function rather than a literal inside serve() for the reason
@@ -348,7 +366,13 @@ func shutdownHAPlane(ctx context.Context, br discoveryStopper, plane *haplane.Pl
 // well-meant addition of a second shape would silently stop retracting the
 // first. TestThePlaneStatesTheDefaultLegacyTopicForm reads that back off
 // this value.
-func haPlaneConfig(cfg *config.Config, inst layout.Instance, brokerMax func() (uint32, bool), logger *slog.Logger) haplane.Config {
+func haPlaneConfig(
+	cfg *config.Config,
+	inst layout.Instance,
+	brokerMax func() (uint32, bool),
+	publishSize func(topic string, payload []byte, qos byte) (int, error),
+	logger *slog.Logger,
+) haplane.Config {
 	return haplane.Config{
 		Prefix:              cfg.HASSBaseTopic,
 		StatusTopic:         inst.Connected(),
@@ -356,6 +380,7 @@ func haPlaneConfig(cfg *config.Config, inst layout.Instance, brokerMax func() (u
 		QoS:                 haplane.QoS(cfg.QoSLevel()),
 		SetFilter:           inst.SetFilter(),
 		BrokerMaxPacketSize: brokerMax,
+		PublishSize:         publishSize,
 		Logger:              logger,
 	}
 }
@@ -426,6 +451,21 @@ func brokerMaxPacketSize(client *mqtt.TCPClient) (uint32, bool) {
 		return 0, false
 	}
 	return res.MaximumPacketSize, true
+}
+
+// publishSize is the size of the PUBLISH client would send for topic,
+// payload and the wire QoS: mqtt.TCPClient.PublishSize, the client's own
+// encoder on the client's protocol version, so the preflight measures what
+// the broker's Maximum Packet Size is compared against. Before the client
+// exists it measures as haplane does without a hook (an MQTT 5.0 encoding,
+// the larger one); the preflight only runs once a connected client has
+// named a limit, so that branch is a fallback, not a path.
+func publishSize(client *mqtt.TCPClient, topic string, payload []byte, qos byte) (int, error) {
+	if client == nil {
+		n, err := haplane.PacketSize(topic, payload, qos)
+		return int(n), err //nolint:gosec // a packet size fits an int
+	}
+	return client.PublishSize(topic, payload, mqtt.QoS(qos))
 }
 
 // mqttClientConfig builds the broker client configuration, including the

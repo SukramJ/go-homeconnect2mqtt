@@ -81,7 +81,7 @@ func (b *broker) Subscribe(_ context.Context, filter string, _ byte, h publisher
 	b.mu.Lock()
 	replay := map[string][]byte{}
 	for t, p := range b.retained {
-		if strings.HasPrefix(t, strings.TrimSuffix(filter, "#")) {
+		if publisher.MatchFilter(filter, t) {
 			replay[t] = p
 		}
 	}
@@ -432,7 +432,10 @@ func TestTheRefusalBoundaryIsThePacketSizeItMeasures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	size := PacketSize(docTopic(), len(payload))
+	size, err := PacketSize(docTopic(), payload, 1)
+	if err != nil {
+		t.Fatalf("PacketSize: %v", err)
+	}
 	if size <= uint64(len(payload)) {
 		t.Fatalf("PacketSize(%d payload bytes) = %d — the overhead is not counted", len(payload), size)
 	}
@@ -512,68 +515,73 @@ func TestANilDocumentIsRefusedRatherThanPublished(t *testing.T) {
 	}
 }
 
-// TestPublishOverheadCoversARealPublishOnTheWire is the pin publishOverhead
-// did not have, and it is a DERIVATION rather than a second literal.
+// TestPacketSizeIsARealPublishOnTheWire pins the preflight's measure to
+// the packet go-mqtt encodes, byte for byte.
 //
-// publishOverhead is the entire margin between "the preflight says it
-// fits" and go-mqtt's mqtt.ErrPacketTooLarge — which is raised inside the
+// The measure is the entire margin between "the preflight says it fits"
+// and go-mqtt's mqtt.ErrPacketTooLarge — which is raised inside the
 // PUBLISH, with all 687 retractions already on the wire and the appliance
-// left with no discovery config at all. It is therefore the one number in
-// this release that must never be reduced, and nothing read it: setting it
-// to 0 left all thirteen packages green. `TestTheRefusalBoundaryIsThePacketSizeItMeasures`
-// asserted only that PacketSize(topic, n) > n, which the len(topic) term
-// satisfies on its own — an unnamed masking pair of exactly the shape the
-// notes record as M6/M7, filed as a clean catch.
+// left with no discovery config at all. It used to be a hand-written
+// 64-byte overhead nothing read (notes/adr0070-phase7-measurement.md F1);
+// it is now go-mqtt's own mqtt.TCPClient.PublishSize, and this test
+// encodes the same retained MQTT 5.0 PUBLISH independently with the
+// protocol package and requires the two to agree, so neither can drift.
+// MQTT 5.0 §3.1.2.24: the Maximum Packet Size is the total packet, fixed
+// header included.
 //
-// The floor is taken from go-mqtt's own encoder: a real retained QoS 1
-// MQTT 5.0 PUBLISH of the same topic and payload, encoded and measured.
-// That is the packet the broker's Maximum Packet Size is compared against
-// (MQTT 5.0 §3.1.2.24: the total packet, fixed header included), so the
-// arithmetic the refusal performs has to be at least as large as it. A
-// second hand-written constant here would only be a copy able to drift the
-// same way the first one did.
-func TestPublishOverheadCoversARealPublishOnTheWire(t *testing.T) {
+// An empty topic is refused by the encoder (go-mqtt v1.9.0 applies the
+// topic rules in protocol.PublishPacket.Encode), so PacketSize returns the
+// error rather than a size, and the preflight refuses before anything is
+// written.
+func TestPacketSizeIsARealPublishOnTheWire(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		topic   string
 		payload int
+		qos     byte
 	}{
-		{"the device document", docTopic(), 472847},
-		{"a per-entity config", publisher.EntityConfigTopic(testPrefix, "sensor", testNode, "bsh_common_status_doorstate"), 512},
-		{"a retraction", docTopic(), 0},
-		{"an empty topic and an empty payload", "", 0},
-		{"a payload just over the two-byte varint boundary", docTopic(), 16384},
+		{"the device document", docTopic(), 472847, 1},
+		{"a per-entity config", publisher.EntityConfigTopic(testPrefix, "sensor", testNode, "bsh_common_status_doorstate"), 512, 1},
+		{"a retraction", docTopic(), 0, 1},
+		{"a payload just over the two-byte varint boundary", docTopic(), 16384, 1},
+		{"QoS 0 carries no packet identifier", docTopic(), 512, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var buf bytes.Buffer
 			pkt := &protocol.PublishPacket{
-				Version: protocol.V50,
-				Topic:   tc.topic,
-				Payload: make([]byte, tc.payload),
-				// The most expensive shape this daemon can send: QoS 1
-				// carries a packet identifier the preflight must cover,
-				// and MQTT 5.0 carries a property block QoS 0 on a 3.1.1
-				// link does not.
-				QoS:        1,
+				Version:    protocol.V50,
+				Topic:      tc.topic,
+				Payload:    make([]byte, tc.payload),
+				QoS:        tc.qos,
 				Retain:     true,
-				PacketID:   1,
 				Properties: &protocol.Properties{},
+			}
+			if tc.qos > 0 {
+				pkt.PacketID = 1
 			}
 			if err := pkt.Encode(&buf); err != nil {
 				t.Fatalf("encode: %v", err)
 			}
-			onTheWire := uint64(buf.Len())
-			measured := PacketSize(tc.topic, tc.payload)
-			if measured < onTheWire {
-				t.Errorf("PacketSize(%q, %d) = %d, but the PUBLISH go-mqtt encodes is %d bytes: "+
-					"the preflight would pass a document the broker refuses, and the refusal "+
+			measured, err := PacketSize(tc.topic, make([]byte, tc.payload), tc.qos)
+			if err != nil {
+				t.Fatalf("PacketSize: %v", err)
+			}
+			if onTheWire := uint64(buf.Len()); measured != onTheWire {
+				t.Errorf("PacketSize(%q, %d, %d) = %d, but the PUBLISH go-mqtt encodes is %d bytes: "+
+					"a measure below it passes a document the broker refuses, and the refusal "+
 					"arrives with every per-entity config already retracted",
-					tc.topic, tc.payload, measured, onTheWire)
+					tc.topic, tc.payload, tc.qos, measured, onTheWire)
 			}
 		})
 	}
+	t.Run("an empty topic is refused, not measured", func(t *testing.T) {
+		t.Parallel()
+		if size, err := PacketSize("", nil, 1); err == nil {
+			t.Errorf("PacketSize(\"\") = %d, nil; want the encoder's refusal", size)
+		}
+	})
 }
 
 // TestPacketSizeCountsTheTopicAndTheOverheadSeparately splits M4.
@@ -585,12 +593,20 @@ func TestPublishOverheadCoversARealPublishOnTheWire(t *testing.T) {
 // topic by growing the topic, the overhead by the floor above.
 func TestPacketSizeCountsTheTopicAndTheOverheadSeparately(t *testing.T) {
 	t.Parallel()
+	size := func(topic string, payload int) uint64 {
+		t.Helper()
+		n, err := PacketSize(topic, make([]byte, payload), 1)
+		if err != nil {
+			t.Fatalf("PacketSize(%q, %d): %v", topic, payload, err)
+		}
+		return n
+	}
 	short, long := "a", "aa"
-	if grew := PacketSize(long, 100) - PacketSize(short, 100); grew != uint64(len(long)-len(short)) {
+	if grew := size(long, 100) - size(short, 100); grew != uint64(len(long)-len(short)) {
 		t.Errorf("one more byte of topic changed the measured packet by %d, want 1: "+
 			"the topic is not counted, and a device document's topic is ~40 bytes of it", grew)
 	}
-	if grew := PacketSize("t", 101) - PacketSize("t", 100); grew != 1 {
+	if grew := size("t", 101) - size("t", 100); grew != 1 {
 		t.Errorf("one more byte of payload changed the measured packet by %d, want 1", grew)
 	}
 }

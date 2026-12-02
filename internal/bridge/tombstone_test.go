@@ -402,7 +402,7 @@ func TestThePreflightMeasuresTheDocumentTheRemovalsProduced(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	doc := bundleTopicFor(b, dev.name)
-	bare := haplane.PacketSize(doc, len(body))
+	bare := wireSize(t, doc, body)
 
 	// A prior document holding what this appliance still has, plus enough
 	// components it no longer has to push the finished document past a
@@ -432,7 +432,7 @@ func TestThePreflightMeasuresTheDocumentTheRemovalsProduced(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	full := haplane.PacketSize(doc, len(markedBody))
+	full := wireSize(t, doc, markedBody)
 	if full <= bare {
 		t.Fatalf("the finished document (%d) is not larger than the bare one (%d) — "+
 			"this test cannot distinguish the two orderings", full, bare)
@@ -454,6 +454,17 @@ func TestThePreflightMeasuresTheDocumentTheRemovalsProduced(t *testing.T) {
 		t.Errorf("a refused migration retracted %d topics; the refusal exists to happen "+
 			"BEFORE the retraction: %v", len(got), got)
 	}
+}
+
+// wireSize is haplane's own measure of a retained QoS 1 PUBLISH of payload
+// to topic — the arithmetic the preflight performs.
+func wireSize(t *testing.T, topic string, payload []byte) uint64 {
+	t.Helper()
+	n, err := haplane.PacketSize(topic, payload, 1)
+	if err != nil {
+		t.Fatalf("PacketSize(%s): %v", topic, err)
+	}
+	return n
 }
 
 // priorFixtureOn seeds a retained device document on an already-built

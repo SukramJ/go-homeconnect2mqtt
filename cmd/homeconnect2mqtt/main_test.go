@@ -51,11 +51,16 @@ func TestRunNoConfig(t *testing.T) {
 
 // failingPublisher always reports a broker-side failure so the breaker
 // counts every publish against its threshold.
+//
+// The failure is mqtt.ErrAckTimeout, a broker that stopped acknowledging:
+// since go-mqtt v1.9.0 mqtt.ErrNotConnected is neutral (a publish refused
+// while the link is down is the reconnect loop's business, go-mqtt
+// MQ-P1-api-100), so it no longer opens the circuit.
 type failingPublisher struct{ calls int }
 
 func (p *failingPublisher) Publish(context.Context, string, []byte, mqtt.QoS, bool, ...mqtt.PublishOption) error {
 	p.calls++
-	return mqtt.ErrNotConnected
+	return mqtt.ErrAckTimeout
 }
 
 // recordingSubscriber captures Subscribe/Unsubscribe filters so the
@@ -90,8 +95,8 @@ func TestMQTTSessionPublishIsCircuitGated(t *testing.T) {
 	)
 
 	err := session.Publish(t.Context(), "t", nil, mqtt.QoS0, false)
-	if !errors.Is(err, mqtt.ErrNotConnected) {
-		t.Fatalf("first publish: got %v, want ErrNotConnected", err)
+	if !errors.Is(err, mqtt.ErrAckTimeout) {
+		t.Fatalf("first publish: got %v, want ErrAckTimeout", err)
 	}
 	err = session.Publish(t.Context(), "t", nil, mqtt.QoS0, false)
 	if !errors.Is(err, mqtt.ErrCircuitOpen) {
@@ -99,6 +104,19 @@ func TestMQTTSessionPublishIsCircuitGated(t *testing.T) {
 	}
 	if pub.calls != 1 {
 		t.Fatalf("underlying publisher saw %d calls, want 1 (open circuit must fail fast)", pub.calls)
+	}
+}
+
+// TestBreakerSlowPublishIsBelowThePublishDeadline: a state publish runs
+// under internal/bridge's 5 s deadline, below the client's 20 s
+// AckTimeout, so a broker that stops acknowledging ends it with
+// context.DeadlineExceeded — neutral to the breaker unless SlowPublish is
+// set below that deadline (go-mqtt MQ-P4-api-140).
+func TestBreakerSlowPublishIsBelowThePublishDeadline(t *testing.T) {
+	t.Parallel()
+	if breakerSlowPublish <= 0 || breakerSlowPublish >= 5*time.Second {
+		t.Errorf("breakerSlowPublish = %v, want within (0, 5s): a publish that waited out "+
+			"its whole deadline must count", breakerSlowPublish)
 	}
 }
 
@@ -134,7 +152,7 @@ func TestMQTTSessionSubscribeBypassesBreaker(t *testing.T) {
 // testPlane is the composition root's own plane, built exactly as serve
 // builds it, so a will asserted here is the will the daemon ships.
 func testPlane(cfg *config.Config) *haplane.Plane {
-	return haplane.New(&haplane.Transport{}, haPlaneConfig(cfg, testInstance(cfg), nil, slog.New(slog.DiscardHandler)))
+	return haplane.New(&haplane.Transport{}, haPlaneConfig(cfg, testInstance(cfg), nil, nil, slog.New(slog.DiscardHandler)))
 }
 
 // testInstance is the layout of the configured instance name.
@@ -258,9 +276,9 @@ func (c *recordingClient) Publish(_ context.Context, topic string, _ []byte, _ m
 // The asymmetry is the point and it is easy to lose: publisher.Runtime has
 // ONE transport, so wiring it straight through the breaker would put the
 // birth and death markers behind the same circuit as the 687 discovery
-// configs. mqtt.Breaker counts ErrNotConnected and ErrConnectionLost as
-// failures, so a connection drop is exactly what opens it — and the first
-// thing a reconnected daemon does is announce itself online.
+// configs. mqtt.Breaker counts ErrConnectionLost as a failure, so a
+// connection drop with publishes in flight opens it — and the first thing a
+// reconnected daemon does is announce itself online.
 func TestHATransportKeepsTheAvailabilityMarkersOffTheBreaker(t *testing.T) {
 	t.Parallel()
 	// The status topic is taken from the SAME expression serve() takes it
@@ -271,7 +289,7 @@ func TestHATransportKeepsTheAvailabilityMarkersOffTheBreaker(t *testing.T) {
 	// survived the whole suite. #44 caught that once as M41 and it came
 	// back one line away.
 	cfg := &config.Config{MQTTServer: "tcp://b:1883", MQTTTopic: "homeconnect", HASSBaseTopic: "homeassistant", MQTTQoS: new(1)}
-	plane := haplane.New(&haplane.Transport{}, haPlaneConfig(cfg, testInstance(cfg), nil, slog.New(slog.DiscardHandler)))
+	plane := haplane.New(&haplane.Transport{}, haPlaneConfig(cfg, testInstance(cfg), nil, nil, slog.New(slog.DiscardHandler)))
 	status := plane.StatusTopic()
 	if want := testInstance(cfg).Connected(); status != want {
 		t.Fatalf("the plane's status topic is %q, the layout renders %q", status, want)
@@ -327,7 +345,9 @@ func TestThePlaneConfigStatesEveryFieldTheMigrationDependsOn(t *testing.T) {
 		HASSBaseTopic: "homeassistant", MQTTQoS: new(0),
 	}
 	var asked bool
-	got := haPlaneConfig(cfg, testInstance(cfg), func() (uint32, bool) { asked = true; return 1024, true }, slog.New(slog.DiscardHandler))
+	var measured bool
+	got := haPlaneConfig(cfg, testInstance(cfg), func() (uint32, bool) { asked = true; return 1024, true },
+		func(string, []byte, byte) (int, error) { measured = true; return 7, nil }, slog.New(slog.DiscardHandler))
 
 	if got.Prefix != cfg.HASSBaseTopic {
 		t.Errorf("Prefix = %q, want %q", got.Prefix, cfg.HASSBaseTopic)
@@ -353,6 +373,13 @@ func TestThePlaneConfigStatesEveryFieldTheMigrationDependsOn(t *testing.T) {
 	}
 	if size, known := got.BrokerMaxPacketSize(); !asked || !known || size != 1024 {
 		t.Errorf("the hook was not the one handed in: (%d, %v)", size, known)
+	}
+	if got.PublishSize == nil {
+		t.Fatal("no PublishSize hook: the preflight would measure an MQTT 5.0 encoding " +
+			"instead of the client's own PUBLISH")
+	}
+	if size, err := got.PublishSize("t", nil, 1); !measured || err != nil || size != 7 {
+		t.Errorf("the PublishSize hook was not the one handed in: (%d, %v)", size, err)
 	}
 
 	// The retraction form, read off a real plane rather than off the
@@ -381,6 +408,32 @@ func TestBrokerMaximumIsUnknownBeforeTheClientExists(t *testing.T) {
 	client := mqtt.NewTCPClient(mqtt.TCPConfig{BrokerURL: "tcp://127.0.0.1:1", ClientID: "x"})
 	if size, known := brokerMaxPacketSize(client); known || size != 0 {
 		t.Errorf("an unconnected client answered (%d, %v), want (0, false)", size, known)
+	}
+}
+
+// TestPublishSizeIsTheClientsOwnEncoding: the preflight's measure is the
+// PUBLISH the client would send on its own protocol version — an MQTT
+// 3.1.1 link carries no property block, so its packet is one byte smaller
+// than the MQTT 5.0 one — and before the client exists it is haplane's
+// MQTT 5.0 measure, the larger of the two.
+func TestPublishSizeIsTheClientsOwnEncoding(t *testing.T) {
+	t.Parallel()
+	const topic = "homeassistant/device/geschirrspuler/config"
+	payload := make([]byte, 1000)
+	fallback, err := haplane.PacketSize(topic, payload, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := publishSize(nil, topic, payload, 1); err != nil || uint64(got) != fallback {
+		t.Errorf("publishSize(nil) = (%d, %v), want haplane's %d", got, err, fallback)
+	}
+	v311 := mqtt.NewTCPClient(mqtt.TCPConfig{BrokerURL: "tcp://127.0.0.1:1", ClientID: "x", ProtocolVersion: mqtt.ProtocolV311})
+	got, err := publishSize(v311, topic, payload, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uint64(got) != fallback-1 {
+		t.Errorf("a 3.1.1 client measured %d, want %d (the 5.0 size less its empty property block)", got, fallback-1)
 	}
 }
 
@@ -436,7 +489,7 @@ func TestShutdownStopsDiscoveryBeforeTheOfflineMarker(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{MQTTServer: "tcp://b:1883", MQTTTopic: "homeconnect", HASSBaseTopic: "homeassistant", MQTTQoS: new(1)}
 	tr := &recordingTransport{}
-	plane := haplane.New(tr, haPlaneConfig(cfg, testInstance(cfg), nil, slog.New(slog.DiscardHandler)))
+	plane := haplane.New(tr, haPlaneConfig(cfg, testInstance(cfg), nil, nil, slog.New(slog.DiscardHandler)))
 	spy := &stopperSpy{tr: tr}
 
 	shutdownHAPlane(t.Context(), spy, plane, slog.New(slog.DiscardHandler))

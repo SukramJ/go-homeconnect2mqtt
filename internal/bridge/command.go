@@ -25,7 +25,9 @@ import (
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
 )
 
-// commandDrainTimeout bounds the router's shutdown drain.
+// commandDrainTimeout bounds the router's shutdown drain: the router's
+// publisher.CommandConfig.StopDrain, and the context stopCommands hands
+// Stop.
 const commandDrainTimeout = 5 * time.Second
 
 // subscribeCommands wires the inbound half onto publisher.CommandRouter:
@@ -124,6 +126,12 @@ func (b *Bridge) commandConfig(ctx context.Context) publisher.CommandConfig {
 		// A retained command is somebody's `mosquitto_pub -r` left behind,
 		// and the broker replays it on every (re)subscribe.
 		DeliverRetained: false,
+		// Stated because shutdown relies on the drain (see stopCommands):
+		// since go-hamqtt v0.42.0 Stop runs accepted commands only within
+		// this budget, on its own clock, and discards what has not started
+		// (go-hamqtt decision 74). It is the drain bound this daemon
+		// already chose; a running handler is never abandoned.
+		StopDrain: commandDrainTimeout,
 		// The handler context derives from this, not from Start's: a
 		// handler whose write was cancelled because the call that started
 		// the router returned is a defect with nothing in the log.
@@ -204,7 +212,7 @@ func (b *Bridge) subscribeBirth(ctx context.Context) error {
 	if b.hass == nil {
 		return nil
 	}
-	_, err := b.mqtt.Subscribe(ctx, b.hass.BirthTopic(), b.qos, func(msg *mqtt.Message) {
+	_, err := b.mqtt.Subscribe(ctx, b.plane.BirthTopic(), b.qos, func(msg *mqtt.Message) {
 		if !strings.EqualFold(strings.TrimSpace(string(msg.Payload)), "online") {
 			return
 		}

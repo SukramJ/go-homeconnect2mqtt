@@ -483,6 +483,34 @@ func TestStatusTopicDisagreementIsRefused(t *testing.T) {
 	})
 }
 
+// TestBirthTopicIsTheRuntimesWhateverThePrefix: Home Assistant announces
+// its (re)start on `homeassistant/status` whatever the discovery prefix is
+// (go-hamqtt decision 72), and the plane reports the topic the runtime
+// itself watches, so the daemon's own birth subscription cannot disagree
+// with it. Before go-hamqtt v0.42.0 it was `<prefix>/status`, which under
+// a non-default HASS_BASE_TOPIC is a topic Home Assistant never publishes
+// on; a trailing slash on the prefix (which go-mtec2mqtt once turned into
+// `homeassistant//status`) no longer reaches it at all.
+func TestBirthTopicIsTheRuntimesWhateverThePrefix(t *testing.T) {
+	t.Parallel()
+	for _, prefix := range []string{"homeassistant", "ha_custom"} {
+		p := New(&capture{}, Config{
+			Prefix:      prefix,
+			StatusTopic: testConnected,
+			Layout:      testLayout(),
+			QoS:         QoS(1),
+			Logger:      slog.New(slog.DiscardHandler),
+		})
+		if got := p.BirthTopic(); got != publisher.DefaultBirthTopic {
+			t.Errorf("prefix %q: BirthTopic = %q, want %q", prefix, got, publisher.DefaultBirthTopic)
+		}
+		if got := p.Runtime().BirthTopic(); got != p.BirthTopic() {
+			t.Errorf("prefix %q: the plane says %q, the runtime watches %q", prefix, p.BirthTopic(), got)
+		}
+		p.Close()
+	}
+}
+
 // TestBypassForKeepsTheAvailabilityMarkersOffTheBreaker pins the
 // asymmetry that is invisible in the composition root: the volume
 // publishes go through the circuit breaker and the two availability
@@ -490,8 +518,8 @@ func TestStatusTopicDisagreementIsRefused(t *testing.T) {
 //
 // It matters most at the moment a breaker is open, which is exactly the
 // moment a reconnect announces online: mqtt.Breaker counts
-// ErrNotConnected and ErrConnectionLost as failures, so a connection drop
-// is what opens it, and a birth marker refused there leaves every entity
+// ErrConnectionLost as a failure, so a connection drop with publishes in
+// flight opens it, and a birth marker refused there leaves every entity
 // unavailable under `availability_mode: all` until a recovery probe
 // happens to succeed.
 func TestBypassForKeepsTheAvailabilityMarkersOffTheBreaker(t *testing.T) {

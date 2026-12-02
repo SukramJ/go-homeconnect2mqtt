@@ -19,7 +19,6 @@ import (
 
 	"sukramj.dev/go-mqtt"
 
-	"github.com/SukramJ/go-homeconnect2mqtt/internal/haplane"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/hass"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
@@ -146,7 +145,7 @@ func TestTheMigrationRetractsEveryPerEntityConfigBeforeTheDocument(t *testing.T)
 	t.Logf("migration: %d components, %d per-entity configs retracted first, "+
 		"document %s is %d bytes (%d on the wire)",
 		len(bundle.Components), len(superseded), doc, len(payload),
-		haplane.PacketSize(doc, len(payload)))
+		wireSize(t, doc, payload))
 	if len(superseded) != len(bundle.Components) {
 		t.Errorf("%d components supersede %d topics — every component's per-entity config "+
 			"must be named, or the ones that are not left behind refuse their own entity",
@@ -799,7 +798,7 @@ func TestTheBirthReplayCannotPublishIntoTheRefreshWindow(t *testing.T) {
 	rec.setGate(gateOf(b))
 	// Home Assistant announced itself before this daemon started, and the
 	// announcement is retained: the broker replays it on subscribe.
-	seedRetained(rec, map[string]string{b.hass.BirthTopic(): "online"})
+	seedRetained(rec, map[string]string{b.plane.BirthTopic(): "online"})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -852,7 +851,7 @@ func TestTheBirthHandlerAndTheReconnectHookShareOnePass(t *testing.T) {
 		t.Fatalf("subscribeBirth: %v", err)
 	}
 	rec.mu.Lock()
-	h := rec.handlers[b.hass.BirthTopic()]
+	h := rec.handlers[b.plane.BirthTopic()]
 	rec.mu.Unlock()
 	if h == nil {
 		t.Fatal("the birth topic was not subscribed")
@@ -865,7 +864,7 @@ func TestTheBirthHandlerAndTheReconnectHookShareOnePass(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
-			h(&mqtt.Message{Topic: b.hass.BirthTopic(), Payload: []byte("online"), Retain: true})
+			h(&mqtt.Message{Topic: b.plane.BirthTopic(), Payload: []byte("online"), Retain: true})
 		})
 	}
 	wg.Go(func() {

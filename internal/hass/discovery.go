@@ -110,19 +110,6 @@ func New(pub ConfigWriter, baseTopic, rootTopic, lang string, curated bool, logg
 	}
 }
 
-// BirthTopic is the Home Assistant status topic to watch; a payload of
-// "online" means HA (re)started and discovery must be re-published.
-//
-// It is publisher.BirthTopic rather than a local concatenation on
-// purpose. go-mtec2mqtt shipped `prefix + "/status"` against an operator
-// prefix of "homeassistant/", which subscribes "homeassistant//status" —
-// an empty MQTT level is legal and a DIFFERENT topic from the one Home
-// Assistant announces on, so after every Home Assistant restart its
-// entities were gone until the daemon itself restarted, with nothing in
-// either log (its PR #54, finding F10). This daemon trims the prefix at
-// construction too; the library call is the second lock.
-func (d *Discovery) BirthTopic() string { return publisher.BirthTopic(d.baseTopic) }
-
 // entityTopics are the topics a per-entity payload names.
 //
 // The per-entity builders below (PublishDevice, payloadFor, basePayload)

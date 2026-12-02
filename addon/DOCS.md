@@ -29,7 +29,7 @@ For a standard Home Assistant install with the Mosquitto broker:
 | --- | --- | --- | --- |
 | `profile_zip` | str | `""` | Optional explicit path to ONE profile ZIP. If empty, **every `*.zip` in `/share/homeconnect`** is parsed on start. Either way you get `/data/profiles/<haId>.json` descriptions plus a keys inventory used to auto-fill `devices`. |
 | `devices` | list | `[]` | One entry per appliance (see below). |
-| `mqtt_server` | str | `""` | MQTT broker host or full URL. **Leave empty** to auto-use the Home Assistant MQTT broker. |
+| `mqtt_server` | str | `""` | MQTT broker host or full URL. **Leave empty** to auto-use the Home Assistant MQTT broker. Credentials go in `mqtt_login` / `mqtt_password`: a URL carrying them (`tcp://user:pass@host:1883`) is refused at connect. |
 | `mqtt_port` | int | `1883` | MQTT broker port (only used when `mqtt_server` is a bare host). |
 | `mqtt_login` | str | `""` | MQTT username (only when `mqtt_server` is set). |
 | `mqtt_password` | password | `""` | MQTT password (only when `mqtt_server` is set). |
