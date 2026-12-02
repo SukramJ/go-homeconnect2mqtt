@@ -141,11 +141,8 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 	// is still wiring; it answers "not known" until the client exists,
 	// which is the same answer as a link that has not connected.
 	var clientRef atomic.Pointer[mqtt.TCPClient]
-	plane := haplane.New(haLink, haPlaneConfig(cfg, inst, func() (uint32, bool) {
-		return brokerMaxPacketSize(clientRef.Load())
-	}, func(topic string, payload []byte, qos byte) (int, error) {
-		return publishSize(clientRef.Load(), topic, payload, qos)
-	}, logger))
+	brokerMax, measure := clientHooks(&clientRef)
+	plane := haplane.New(haLink, haPlaneConfig(cfg, inst, brokerMax, measure, logger))
 	will, err := plane.Will()
 	if err != nil {
 		return fmt.Errorf("mqtt: last will: %w", err)
@@ -163,28 +160,7 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 		Jitter:         cfg.ReconnectJitterDuration(),
 		Logger:         logger,
 	}, client)
-	// Circuit breaker between the bridge and the broker: during a
-	// degraded-broker phase (TCP link up, acks missing) publishes fail
-	// fast with mqtt.ErrCircuitOpen instead of each stalling on the ack
-	// timeout, and bounded half-open probes test recovery. Defaults: 5
-	// consecutive broker-side failures open the circuit, recovery is
-	// probed after 30s. The lifecycle's reconnect loop stays in charge
-	// of the link itself.
-	//
-	// SlowPublish is what lets it see a degraded broker at all: a state
-	// publish runs under a 5 s deadline (internal/bridge publishTimeout),
-	// below the client's 20 s AckTimeout, so against a broker that stops
-	// acknowledging it ends with context.DeadlineExceeded, never with
-	// mqtt.ErrAckTimeout — and a deadline is neutral unless SlowPublish
-	// is set (go-mqtt MQ-P4-api-140). See breakerSlowPublish.
-	breaker := mqtt.NewBreaker(client, mqtt.BreakerConfig{
-		SlowPublish: breakerSlowPublish,
-		OnStateChange: func(from, to mqtt.BreakerState) {
-			logger.Warn("homeconnect2mqtt.mqtt_breaker_state",
-				slog.String("from", from.String()),
-				slog.String("to", to.String()))
-		},
-	})
+	breaker := mqtt.NewBreaker(client, breakerConfig(logger))
 	haLink.Wire(haPlaneTransport(plane, breaker, client))
 
 	// The MQTT surface handed to the bridge, same split.
@@ -335,6 +311,46 @@ func shutdownHAPlane(ctx context.Context, br discoveryStopper, plane *haplane.Pl
 	if err := plane.AnnounceOffline(ctx); err != nil {
 		logger.Warn("homeconnect2mqtt.offline_failed", slog.String("err", err.Error()))
 	}
+}
+
+// breakerConfig is the circuit breaker between the bridge and the broker:
+// during a degraded-broker phase (TCP link up, acks missing) publishes fail
+// fast with mqtt.ErrCircuitOpen instead of each stalling on the ack
+// timeout, and bounded half-open probes test recovery. Defaults: 5
+// consecutive broker-side failures open the circuit, recovery is probed
+// after 30s. The lifecycle's reconnect loop stays in charge of the link
+// itself. A function rather than a literal inside serve() for the reason
+// haPlaneConfig is one: serve() cannot be driven by a test.
+//
+// SlowPublish is what lets it see a degraded broker at all: a state
+// publish runs under a 5 s deadline (internal/bridge publishTimeout),
+// below the client's 20 s AckTimeout, so against a broker that stops
+// acknowledging it ends with context.DeadlineExceeded, never with
+// mqtt.ErrAckTimeout — and a deadline is neutral unless SlowPublish is set
+// (go-mqtt MQ-P4-api-140). See breakerSlowPublish.
+func breakerConfig(logger *slog.Logger) mqtt.BreakerConfig {
+	return mqtt.BreakerConfig{
+		SlowPublish: breakerSlowPublish,
+		OnStateChange: func(from, to mqtt.BreakerState) {
+			logger.Warn("homeconnect2mqtt.mqtt_breaker_state",
+				slog.String("from", from.String()),
+				slog.String("to", to.String()))
+		},
+	}
+}
+
+// clientHooks are the plane's two broker hooks, read through ref, which
+// serve() fills once the client exists (the plane is built first, because
+// the client's Last Will comes off it): the broker's advertised Maximum
+// Packet Size and the size of the PUBLISH the client would send.
+func clientHooks(ref *atomic.Pointer[mqtt.TCPClient]) (
+	brokerMax func() (uint32, bool),
+	measure func(topic string, payload []byte, qos byte) (int, error),
+) {
+	return func() (uint32, bool) { return brokerMaxPacketSize(ref.Load()) },
+		func(topic string, payload []byte, qos byte) (int, error) {
+			return publishSize(ref.Load(), topic, payload, qos)
+		}
 }
 
 // breakerSlowPublish is mqtt.BreakerConfig.SlowPublish: a publish that

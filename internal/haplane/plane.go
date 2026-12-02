@@ -509,16 +509,17 @@ const snapshotTeardown = 5 * time.Second
 // included.
 //
 // It is publisher.Runtime.Sweep's snapshot half without the sweep, and it
-// exists because the sweep's window cannot be narrowed: it is hard-wired to
-// `<prefix>/#`, which is the right filter for finding orphaned per-entity
-// configs and the wrong one for reading back ONE artefact. The difference
-// is not cosmetic on this bridge:
+// exists because the sweep's window cannot be narrowed: the library fixes
+// it at `<prefix>/+/+/config` and `<prefix>/+/+/+/config` (go-hamqtt
+// v0.42.0; it was `<prefix>/#`), which is the right window for finding
+// orphaned per-entity configs and the wrong one for reading back ONE
+// artefact. The difference is not cosmetic on this bridge:
 //
-//   - A `<prefix>/#` window before the migration replays all 687 retained
+//   - The sweep's window before the migration replays all 687 retained
 //     per-entity configs AND the ~473 KB document, per appliance, on the
 //     one path this release cannot undo. `<prefix>/device/+/config`
 //     replays one message per appliance.
-//   - Two windows on the same filter are indistinguishable to anything
+//   - Two windows on the same filters are indistinguishable to anything
 //     watching the SUBSCRIBE list, and that list is what pins the
 //     post-publish sweep as "did not run"
 //     (TestTheSweepIsSkippedWhenTheDocumentWasNotPublished). A read-back

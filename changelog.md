@@ -29,6 +29,18 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   out of time now counts (`BreakerConfig.SlowPublish`). A publish refused
   while the broker link is down no longer counts (go-mqtt 1.9.0), so an
   outage alone no longer opens the circuit.
+- **`<name>/maintenance/set/restart` is refused for 30 s after the daemon
+  started** (go-hamqtt's restart latch), so a stream of restart commands
+  restarts a supervised daemon (`HC2M_SUPERVISED`) at most once per 30 s; a
+  later restart works as before. The add-on runs unsupervised
+  (`HC2M_SUPERVISED=0`) and is not affected.
+- The discovery sweep's snapshot window subscribes
+  `<HASS_BASE_TOPIC>/+/+/config` and `<HASS_BASE_TOPIC>/+/+/+/config`
+  instead of `<HASS_BASE_TOPIC>/#`; a broker ACL that granted only
+  `<HASS_BASE_TOPIC>/#` still covers both.
+- A `set` of `{"val":""}` (or a blank string) is now dropped like an empty
+  payload, and the string inside `{"val":"…"}` is trimmed like a plain
+  payload (go-hamqtt 0.42.0).
 - The command router's shutdown drain is stated: accepted commands still
   run for up to 5 s at shutdown, and what has not started by then is
   discarded and logged (`publisher.command.stop_discarded`), as go-hamqtt

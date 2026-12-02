@@ -105,12 +105,13 @@ func (p *priorDocuments) record(rt *publisher.Runtime, nodeID string, live map[s
 // # Why this is not publisher.Runtime.Sweep
 //
 // go-daikin2mqtt reads its prior documents through a ReportOnly sweep, and
-// that transfers only halfway. Sweep's filter is hard-wired to
-// `<prefix>/#`, which on this bridge replays all 687 retained per-entity
-// configs and the ~473 KB document itself — on the one path this release
-// cannot undo — and it is the SAME filter the post-publish orphan sweep
-// uses, so two windows become indistinguishable to the pin that asserts the
-// sweep did not run. [haplane.Plane.Snapshot] over
+// that transfers only halfway. Sweep's window is fixed by the library:
+// `<prefix>/+/+/config` and `<prefix>/+/+/+/config` since go-hamqtt
+// v0.42.0 (it was `<prefix>/#`), which on this bridge replays all 687
+// retained per-entity configs and the ~473 KB document itself — on the one
+// path this release cannot undo — and it is the SAME window the
+// post-publish orphan sweep opens, so two windows become indistinguishable
+// to the pin that asserts the sweep did not run. [haplane.Plane.Snapshot] over
 // `<prefix>/device/+/config` replays one message per appliance and is
 // visible as its own subscription.
 //

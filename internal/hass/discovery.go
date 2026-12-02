@@ -435,11 +435,13 @@ func (d *Discovery) BundleNodeID(device string) string { return sanitize(device)
 // BundleFilter is the MQTT filter that matches every device document under
 // this daemon's discovery prefix, and nothing else.
 //
-// It is deliberately narrower than the orphan sweep's `<prefix>/#`. The
-// tombstone read-back runs immediately before the one publish that cannot
-// be undone, so what it costs on the wire is what the migration costs: this
-// filter replays one retained message per appliance, where `<prefix>/#`
-// replays all 687 per-entity configs and the ~473 KB document as well. It
+// It is deliberately narrower than the orphan sweep's window
+// (`<prefix>/+/+/config` and `<prefix>/+/+/+/config` since go-hamqtt
+// v0.42.0). The tombstone read-back runs immediately before the one publish
+// that cannot be undone, so what it costs on the wire is what the migration
+// costs: this filter replays one retained message per appliance, where the
+// sweep's window replays all 687 per-entity configs and the ~473 KB
+// document as well. It
 // is also what keeps the read-back's window distinguishable from the
 // sweep's in a SUBSCRIBE list, which is where the sweep is pinned as having
 // not run.

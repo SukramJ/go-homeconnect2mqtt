@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -117,6 +118,37 @@ func TestBreakerSlowPublishIsBelowThePublishDeadline(t *testing.T) {
 	if breakerSlowPublish <= 0 || breakerSlowPublish >= 5*time.Second {
 		t.Errorf("breakerSlowPublish = %v, want within (0, 5s): a publish that waited out "+
 			"its whole deadline must count", breakerSlowPublish)
+	}
+	if got := breakerConfig(slog.New(slog.DiscardHandler)).SlowPublish; got != breakerSlowPublish {
+		t.Errorf("the breaker serve() builds has SlowPublish %v, want breakerSlowPublish (%v): "+
+			"a deadline-cut publish would stay neutral and the circuit never open", got, breakerSlowPublish)
+	}
+}
+
+// TestClientHooksReadTheClientServeStores: serve() builds the plane's
+// hooks before the client exists and stores the client afterwards; the
+// measure must then be that client's own encoding (a 3.1.1 client measures
+// one byte less than haplane's MQTT 5.0 fallback).
+func TestClientHooksReadTheClientServeStores(t *testing.T) {
+	t.Parallel()
+	var ref atomic.Pointer[mqtt.TCPClient]
+	brokerMax, measure := clientHooks(&ref)
+	const topic = "homeassistant/device/geschirrspuler/config"
+	payload := make([]byte, 100)
+	before, err := measure(topic, payload, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, known := brokerMax(); known {
+		t.Error("the broker maximum is known before the client exists")
+	}
+	ref.Store(mqtt.NewTCPClient(mqtt.TCPConfig{BrokerURL: "tcp://127.0.0.1:1", ClientID: "x", ProtocolVersion: mqtt.ProtocolV311}))
+	after, err := measure(topic, payload, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after != before-1 {
+		t.Errorf("after the client is stored the measure is %d, want the 3.1.1 client's %d", after, before-1)
 	}
 }
 

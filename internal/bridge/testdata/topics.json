@@ -1475,7 +1475,11 @@
   ],
   "subscribe_filters": [
     {
-      "filter": "homeassistant/#",
+      "filter": "homeassistant/+/+/+/config",
+      "qos": 1
+    },
+    {
+      "filter": "homeassistant/+/+/config",
       "qos": 1
     },
     {

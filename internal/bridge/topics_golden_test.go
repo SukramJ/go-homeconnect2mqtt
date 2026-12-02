@@ -534,6 +534,32 @@ func sortedValues(m map[string]string) []string {
 	return sortedKeys(set)
 }
 
+// measuredSweepWindow runs one orphan sweep on a fresh pin bridge and
+// returns the subscriptions it installed under the discovery prefix, in
+// the order the library made them: the sweep's window, read off the
+// transport instead of spelled in the test.
+func measuredSweepWindow(t *testing.T) []filterQoS {
+	t.Helper()
+	shortWindow(t)
+	b, dev, _, rec := pinBridge(t)
+	rec.mu.Lock()
+	rec.filters = nil
+	rec.mu.Unlock()
+	b.reconcileOrphansOnce(t.Context(), dev.name, map[string]bool{})
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	var out []filterQoS
+	for _, f := range rec.filters {
+		if strings.HasPrefix(f.Filter, pinPrefix+"/") {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("the sweep installed no window to measure")
+	}
+	return out
+}
+
 // TestTopicGolden pins the whole non-discovery topic tree.
 func TestTopicGolden(t *testing.T) {
 	b, dev, _, rec := pinBridge(t)
@@ -546,22 +572,24 @@ func TestTopicGolden(t *testing.T) {
 	rec.mu.Unlock()
 	// The orphan sweep's snapshot window. It is transient — installed for
 	// publisher.Config.SweepWindow and taken down again — so it is not in
-	// the recorder after subscribeCommands; it is measured off the
-	// transport by TestSweepWindowIsTheOnlyDiscoverySubscription and
-	// stated here, once, in the same shape.
+	// the recorder after subscribeCommands; it is MEASURED here off a
+	// second bridge's transport (measuredSweepWindow) rather than stated,
+	// so a library that changes its window changes this artefact.
 	//
 	// It replaced the two narrower filters the hand-rolled reconcile
 	// installed (homeassistant/+/+/+/config and
-	// homeassistant/+/<slug>/+/config, both hard-wired to QoS 0). One
-	// window at MQTT_QOS is what publisher.Runtime.Sweep opens, because it
-	// parses all three discovery topic forms out of one subscription
-	// rather than encoding one of them in a filter.
+	// homeassistant/+/<slug>/+/config, both hard-wired to QoS 0). Since
+	// go-hamqtt v0.42.0 publisher.Runtime.Sweep opens `<prefix>/+/+/config`
+	// and `<prefix>/+/+/+/config` at MQTT_QOS (HQ-P1-peer-04): every
+	// discovery config topic form, parsed out of the deliveries rather than
+	// encoded in a per-device filter, and no longer Home Assistant's birth
+	// topic, which `<prefix>/#` matched.
 	// The tombstone read-back's snapshot window, in the same shape and for
 	// the same reason: it is installed for reconcileCollectWindow and taken
 	// down again, so it is not in the recorder after subscribeCommands
 	// either. It is a REAL per-connection subscription — one message per
 	// appliance over `<prefix>/device/+/config`, deliberately narrower than
-	// the sweep's `<prefix>/#` — and it was missing from this artefact
+	// the sweep's window — and it was missing from this artefact
 	// because the builder drives subscribeCommands alone and the sweep's
 	// line was the only one anybody had added by hand. "No golden moved"
 	// was true, and true for a reason that meant the pinned wire
@@ -572,9 +600,8 @@ func TestTopicGolden(t *testing.T) {
 	// likewise stated: the old bare status topic, the device's OLD sub-tree
 	// under its configured name, and its new status tree for §3.2's
 	// steady-state read-back. None of them reaches `<name>/set/…`.
-	filters = append(filters,
-		filterQoS{Filter: pinPrefix + "/#", QoS: int(pinQoS)},
-		filterQoS{Filter: pinPrefix + "/device/+/config", QoS: int(pinQoS)})
+	filters = append(filters, measuredSweepWindow(t)...)
+	filters = append(filters, filterQoS{Filter: pinPrefix + "/device/+/config", QoS: int(pinQoS)})
 	for _, f := range b.legacySweepPlan().filters {
 		filters = append(filters, filterQoS{Filter: f, QoS: int(pinQoS)})
 	}
