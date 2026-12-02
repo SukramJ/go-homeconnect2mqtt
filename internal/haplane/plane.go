@@ -16,6 +16,7 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 	"sukramj.dev/go-hamqtt/publisher"
 	hatopic "sukramj.dev/go-hamqtt/topic"
+	"sukramj.dev/go-mqtt"
 )
 
 // ErrDocumentTooLarge is reported by [Plane.PublishBundle] when the device
@@ -32,26 +33,15 @@ import (
 // exactly where it was.
 var ErrDocumentTooLarge = errors.New("haplane: device document exceeds the broker's maximum packet size")
 
-// publishOverhead is what a PUBLISH costs beyond its topic and its payload:
-// the fixed header byte, the remaining-length varint, the two-byte topic
-// length prefix, the packet identifier at QoS > 0 and the MQTT 5.0 property
-// block. Sixty-four bytes is generous for all of it by an order of
-// magnitude, and generous is the correct direction — being wrong here
-// withholds a migration that would have fitted, which is loud and
-// recoverable, rather than starting one that cannot finish.
-//
-// It is also the entire margin between "the preflight says it fits" and
-// go-mqtt's mqtt.ErrPacketTooLarge, which is raised from inside the
-// PUBLISH with every per-entity config already retracted — so this is the
-// one number in this release that must never be REDUCED. Nothing read it
-// until TestPublishOverheadCoversARealPublishOnTheWire, which encodes a
-// real retained QoS 1 MQTT 5.0 PUBLISH with go-mqtt's own encoder and
-// requires [PacketSize] to be at least that large. A floor DERIVED from
-// the encoder, not a second copy of this constant: the second copy that
-// did exist (a test-local `payloadLen + len(topic) + 64`, which also fed
-// the measured "on the wire" figure) is precisely why the first one could
-// not be caught being wrong.
-const publishOverhead = 64
+// v5Measure is an MQTT 5.0 client that is never connected: it exists only
+// for its PublishSize, go-mqtt's own encoder run into a byte counter, which
+// needs no connection. It is [PacketSize]'s measure, and so the preflight's
+// whenever [Config.PublishSize] is not stated. MQTT 5.0 because it is the
+// larger of the two encodings for the same arguments (it carries a
+// property block 3.1.1 does not), and the larger is the safe direction:
+// being wrong here withholds a migration that would have fitted, which is
+// loud and recoverable, rather than starting one that cannot finish.
+var v5Measure = mqtt.NewTCPClient(mqtt.TCPConfig{Logger: slog.New(slog.DiscardHandler)})
 
 // Config parameterises a [Plane]. Every field is required; there is no
 // usable zero value, because each omission is a silent one.
@@ -111,6 +101,22 @@ type Config struct {
 	// every MQTT 3.1.1 link, where there is no property to read at all.
 	BrokerMaxPacketSize func() (uint32, bool)
 
+	// PublishSize reports the size in bytes of the PUBLISH the client
+	// would put on the wire for this topic, payload and wire QoS — the
+	// number the broker compares against its Maximum Packet Size. It is
+	// go-mqtt's mqtt.TCPClient.PublishSize, which runs the client's own
+	// encoder on the client's protocol version, so the preflight and the
+	// refusal go-mqtt raises inside the PUBLISH (mqtt.ErrPacketTooLarge)
+	// are the same arithmetic. Nil measures with [PacketSize], an MQTT 5.0
+	// encoding, which is never smaller than the 3.1.1 one.
+	PublishSize func(topic string, payload []byte, qos byte) (int, error)
+
+	// BirthTopic is HASS_BIRTH_TOPIC, publisher.Config.BirthTopic: where
+	// Home Assistant announces its (re)start. Empty means the library's
+	// default, `homeassistant/status`. [Plane.BirthTopic] reports the
+	// resolved value.
+	BirthTopic string
+
 	// Logger receives the library's diagnostics.
 	Logger *slog.Logger
 }
@@ -140,7 +146,9 @@ type Plane struct {
 	// nothing that would notice if one of them were edited. That is F9's
 	// shape exactly — a struct literal that omitted a field upgraded the
 	// installed base's delivery guarantee, with a broker capture as the
-	// only evidence — and it is why internal/haplane/qos.go exists.
+	// only evidence — and it is why internal/haplane/qos.go exists. The
+	// preflight measures the device document at the same level, which is
+	// the level the runtime publishes it at.
 	snapshotQoS byte
 
 	// replayMu makes the reconnect replay exclusive. Every status publish
@@ -196,6 +204,7 @@ func New(tr publisher.Transport, cfg Config) *Plane {
 				StatusTopic: cfg.StatusTopic,
 				Layout:      cfg.Layout,
 				QoS:         cfg.QoS,
+				BirthTopic:  cfg.BirthTopic,
 				Logger:      logger,
 				// Retract a superseded per-entity config only where the
 				// broker still retains one. Blind, every connection sent one
@@ -241,6 +250,18 @@ func New(tr publisher.Transport, cfg Config) *Plane {
 // reconnect swaps it underneath, and acting on the old one is the defect
 // [Plane.Reconnect] exists to remove.
 func (p *Plane) Runtime() *publisher.Runtime { return p.rt.Load() }
+
+// BirthTopic is the topic Home Assistant announces its (re)start on, the
+// one the runtime itself would watch: publisher.Runtime.BirthTopic, the
+// resolved publisher.Config.BirthTopic ([Config.BirthTopic], HASS_BIRTH_TOPIC,
+// when the operator set one). Unset it is `homeassistant/status`
+// whatever the discovery prefix is — Home Assistant derives its default
+// birth topic from its constant default prefix, not from the configured
+// discovery prefix (go-hamqtt decision 72) — so `<prefix>/status` is the
+// birth topic only under the default prefix. The daemon subscribes it
+// itself (see internal/bridge subscribeBirth) and takes it from here, so
+// the two cannot disagree.
+func (p *Plane) BirthTopic() string { return p.Runtime().BirthTopic() }
 
 // Will is the Last Will this plane's availability policy assumes. Every
 // field is copied to the MQTT client verbatim; a literal at that call site
@@ -364,7 +385,12 @@ func (p *Plane) preflight(b *discovery.Bundle) error {
 		return fmt.Errorf("haplane: marshal device document %s: %w", b.NodeID, err)
 	}
 	topic := publisher.BundleConfigTopic(p.cfg.Prefix, b.NodeID)
-	size := PacketSize(topic, len(payload))
+	size, err := p.packetSize(topic, payload)
+	if err != nil {
+		// The encoder refused the packet the runtime is about to send, so
+		// the PUBLISH would fail the same way — after the retractions.
+		return fmt.Errorf("haplane: measure device document %s: %w", topic, err)
+	}
 	if size <= uint64(limit) {
 		return nil
 	}
@@ -372,14 +398,35 @@ func (p *Plane) preflight(b *discovery.Bundle) error {
 		ErrDocumentTooLarge, topic, size, limit)
 }
 
-// PacketSize is what one retained PUBLISH of payloadLen bytes to topic
-// costs on the wire, overhead included.
+// packetSize is the preflight's measure: [Config.PublishSize] when stated,
+// [PacketSize] otherwise, at the wire QoS the runtime publishes the
+// document at.
+func (p *Plane) packetSize(topic string, payload []byte) (uint64, error) {
+	if p.cfg.PublishSize == nil {
+		return PacketSize(topic, payload, p.snapshotQoS)
+	}
+	n, err := p.cfg.PublishSize(topic, payload, p.snapshotQoS)
+	if err != nil {
+		return 0, err
+	}
+	return uint64(n), nil //nolint:gosec // a size is never negative
+}
+
+// PacketSize is what one PUBLISH of payload to topic at the wire QoS costs
+// on an MQTT 5.0 link, fixed header included, measured by go-mqtt's own
+// encoder (mqtt.TCPClient.PublishSize) rather than estimated. It returns
+// the encoder's error for a packet go-mqtt would refuse to send (an empty
+// or wildcard topic, say).
 //
 // Exported so the refusal can be asserted against the same arithmetic that
 // performs it rather than against a second copy of it, which is how the two
 // end up disagreeing about whether a document fits.
-func PacketSize(topic string, payloadLen int) uint64 {
-	return uint64(payloadLen) + uint64(len(topic)) + publishOverhead //nolint:gosec // both lengths are non-negative
+func PacketSize(topic string, payload []byte, qos byte) (uint64, error) {
+	n, err := v5Measure.PublishSize(topic, payload, mqtt.QoS(qos))
+	if err != nil {
+		return 0, err
+	}
+	return uint64(n), nil //nolint:gosec // a size is never negative
 }
 
 // LegacyForms names the per-entity config topic shapes
@@ -470,16 +517,17 @@ const snapshotTeardown = 5 * time.Second
 // included.
 //
 // It is publisher.Runtime.Sweep's snapshot half without the sweep, and it
-// exists because the sweep's window cannot be narrowed: it is hard-wired to
-// `<prefix>/#`, which is the right filter for finding orphaned per-entity
-// configs and the wrong one for reading back ONE artefact. The difference
-// is not cosmetic on this bridge:
+// exists because the sweep's window cannot be narrowed: the library fixes
+// it at `<prefix>/+/+/config` and `<prefix>/+/+/+/config` (go-hamqtt
+// v0.42.0; it was `<prefix>/#`), which is the right window for finding
+// orphaned per-entity configs and the wrong one for reading back ONE
+// artefact. The difference is not cosmetic on this bridge:
 //
-//   - A `<prefix>/#` window before the migration replays all 687 retained
+//   - The sweep's window before the migration replays all 687 retained
 //     per-entity configs AND the ~473 KB document, per appliance, on the
 //     one path this release cannot undo. `<prefix>/device/+/config`
 //     replays one message per appliance.
-//   - Two windows on the same filter are indistinguishable to anything
+//   - Two windows on the same filters are indistinguishable to anything
 //     watching the SUBSCRIBE list, and that list is what pins the
 //     post-publish sweep as "did not run"
 //     (TestTheSweepIsSkippedWhenTheDocumentWasNotPublished). A read-back

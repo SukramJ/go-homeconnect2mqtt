@@ -70,11 +70,18 @@ import (
 //   - `publish_qos_retain` records status items at QoS 0, always retained,
 //     MQTT_RETAIN having been removed.
 //
+// Moved a sixth time by the go-hamqtt v0.42.0 lift, in exactly one row,
+// REGENERATED: `subscribe_filters` loses "homeassistant/#" and gains
+// "homeassistant/+/+/config" and "homeassistant/+/+/+/config" at MQTT_QOS
+// — publisher.Runtime.Sweep's window since v0.42.0 (go-hamqtt
+// HQ-P1-peer-04), now measured off the transport by measuredSweepWindow
+// instead of stated by hand. No published topic, QoS or retain flag moved.
+//
 // topicsGoldenDigest is the SHA-256 of internal/bridge/testdata/topics.json,
 // held outside the file so a regeneration cannot pass unnoticed. See the
 // long note in internal/hass/golden_digest_test.go — same reasoning, same
 // standard: updating this literal is a declaration that names a finding.
-const topicsGoldenDigest = "1a1ef35de306b54dd0339bcb16851b87489305e29af654191a33ccb08eabf287"
+const topicsGoldenDigest = "2bd761f4b6388035a9395763e8190c56795185ec39c0e236c894bd103b17e9ab"
 
 // TestTopicsGoldenMatchesItsPinnedDigest fails when topics.json was
 // regenerated without the accompanying declaration of intent.

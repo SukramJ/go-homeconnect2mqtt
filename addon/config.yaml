@@ -86,6 +86,7 @@ schema:
   hass_enable: bool
   hass_discovery: "list(full|curated)"
   hass_discovery_refresh: "bool?"
+  hass_birth_topic: "str?"
   language: "list(en|de)"
   web_enable: bool
   debug: bool

@@ -75,8 +75,16 @@ type Config struct {
 	MQTTStatsInterval *int `yaml:"MQTT_STATS_INTERVAL"`
 
 	// --- Home Assistant discovery ---
-	HASSEnable         bool   `yaml:"HASS_ENABLE"`
-	HASSBaseTopic      string `yaml:"HASS_BASE_TOPIC"`
+	HASSEnable    bool   `yaml:"HASS_ENABLE"`
+	HASSBaseTopic string `yaml:"HASS_BASE_TOPIC"`
+	// HASSBirthTopic is where Home Assistant announces its (re)start, for an
+	// operator who changed the birth topic in Home Assistant's MQTT
+	// integration. Empty means go-hamqtt's default, `homeassistant/status`
+	// whatever HASS_BASE_TOPIC is (Home Assistant derives its default birth
+	// topic from its default prefix, not from the discovery prefix). Passed
+	// to publisher.Config.BirthTopic; the daemon subscribes the runtime's
+	// answer (haplane.Plane.BirthTopic), so the two cannot disagree.
+	HASSBirthTopic     string `yaml:"HASS_BIRTH_TOPIC"`
 	HASSBirthGracetime int    `yaml:"HASS_BIRTH_GRACETIME"` // seconds
 	HASSDiscovery      string `yaml:"HASS_DISCOVERY"`       // full | curated
 	// HASSDiscoveryRefresh is a one-shot migration flag: on start the daemon

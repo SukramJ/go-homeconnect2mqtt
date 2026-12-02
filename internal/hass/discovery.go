@@ -110,19 +110,6 @@ func New(pub ConfigWriter, baseTopic, rootTopic, lang string, curated bool, logg
 	}
 }
 
-// BirthTopic is the Home Assistant status topic to watch; a payload of
-// "online" means HA (re)started and discovery must be re-published.
-//
-// It is publisher.BirthTopic rather than a local concatenation on
-// purpose. go-mtec2mqtt shipped `prefix + "/status"` against an operator
-// prefix of "homeassistant/", which subscribes "homeassistant//status" —
-// an empty MQTT level is legal and a DIFFERENT topic from the one Home
-// Assistant announces on, so after every Home Assistant restart its
-// entities were gone until the daemon itself restarted, with nothing in
-// either log (its PR #54, finding F10). This daemon trims the prefix at
-// construction too; the library call is the second lock.
-func (d *Discovery) BirthTopic() string { return publisher.BirthTopic(d.baseTopic) }
-
 // entityTopics are the topics a per-entity payload names.
 //
 // The per-entity builders below (PublishDevice, payloadFor, basePayload)
@@ -448,11 +435,13 @@ func (d *Discovery) BundleNodeID(device string) string { return sanitize(device)
 // BundleFilter is the MQTT filter that matches every device document under
 // this daemon's discovery prefix, and nothing else.
 //
-// It is deliberately narrower than the orphan sweep's `<prefix>/#`. The
-// tombstone read-back runs immediately before the one publish that cannot
-// be undone, so what it costs on the wire is what the migration costs: this
-// filter replays one retained message per appliance, where `<prefix>/#`
-// replays all 687 per-entity configs and the ~473 KB document as well. It
+// It is deliberately narrower than the orphan sweep's window
+// (`<prefix>/+/+/config` and `<prefix>/+/+/+/config` since go-hamqtt
+// v0.42.0). The tombstone read-back runs immediately before the one publish
+// that cannot be undone, so what it costs on the wire is what the migration
+// costs: this filter replays one retained message per appliance, where the
+// sweep's window replays all 687 per-entity configs and the ~473 KB
+// document as well. It
 // is also what keeps the read-back's window distinguishable from the
 // sweep's in a SUBSCRIBE list, which is where the sweep is pinned as having
 // not run.

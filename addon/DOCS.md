@@ -29,7 +29,7 @@ For a standard Home Assistant install with the Mosquitto broker:
 | --- | --- | --- | --- |
 | `profile_zip` | str | `""` | Optional explicit path to ONE profile ZIP. If empty, **every `*.zip` in `/share/homeconnect`** is parsed on start. Either way you get `/data/profiles/<haId>.json` descriptions plus a keys inventory used to auto-fill `devices`. |
 | `devices` | list | `[]` | One entry per appliance (see below). |
-| `mqtt_server` | str | `""` | MQTT broker host or full URL. **Leave empty** to auto-use the Home Assistant MQTT broker. |
+| `mqtt_server` | str | `""` | MQTT broker host or full URL. **Leave empty** to auto-use the Home Assistant MQTT broker. Credentials go in `mqtt_login` / `mqtt_password`: a URL carrying them (`tcp://user:pass@host:1883`) is refused at connect. |
 | `mqtt_port` | int | `1883` | MQTT broker port (only used when `mqtt_server` is a bare host). |
 | `mqtt_login` | str | `""` | MQTT username (only when `mqtt_server` is set). |
 | `mqtt_password` | password | `""` | MQTT password (only when `mqtt_server` is set). |
@@ -41,6 +41,7 @@ For a standard Home Assistant install with the Mosquitto broker:
 | `hass_enable` | bool | `true` | Publish Home Assistant MQTT discovery so entities appear automatically. |
 | `hass_discovery` | list(full\|curated) | `curated` | `curated` (default) publishes only the primary set, aligned with the entities the official Home Connect integration creates (~60 instead of ~590 across three appliances); `full` exposes every feature (the long tail disabled-by-default + categorized as diagnostic/config). **Switching `full` → `curated` on a running installation DELETES entities:** the ~510 components per appliance that `curated` drops are tombstoned in the device document, so Home Assistant removes them along with their recorder history and anything referencing them. The add-on logs `hass.curated_components_omitted` with the count on start; see *Removing an entity* below. |
 | `hass_discovery_refresh` | bool | `false` | One-shot migration. On start the add-on clears all its retained discovery configs and re-creates the entities, so Home Assistant picks up changes it caches at first registration (entity **category**, name). Set it `true`, restart, then set it back to `false`. Resets per-entity room/custom-name; entity ids and automations are preserved. |
+| `hass_birth_topic` | str? | `""` | Where Home Assistant announces its restart, so the add-on re-publishes discovery. Set it **only** if you changed the birth message topic in Home Assistant's MQTT integration options; empty means `homeassistant/status`. No `+` or `#`. |
 | `language` | list(en\|de) | `en` | Friendly-name language. Entity **names** are localized; entity **ids** stay English and language-independent. |
 | `web_enable` | bool | `true` | Enable the web UI (served via Ingress): live state and the appliance controls. |
 | `debug` | bool | `false` | Verbose logging. |

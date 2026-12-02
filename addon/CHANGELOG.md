@@ -5,8 +5,59 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Added
+
+- **`HASS_BIRTH_TOPIC`** (add-on option `hass_birth_topic`): where Home
+  Assistant announces its restart, for an installation whose MQTT
+  integration uses a non-default birth topic. Empty (the default) keeps
+  `homeassistant/status`. A topic with `+` or `#` is refused at start.
+- **The MQTT circuit breaker is reset on every (re)connect** (go-mqtt
+  1.9.0's recommendation): publishes in flight when the link dropped no
+  longer leave the circuit open after the reconnect.
+
 ### Changed
 
+- `sukramj.dev/go-hamqtt` 0.41.0 -> 0.42.0.
+- `sukramj.dev/go-mqtt` 1.8.0 -> 1.9.0.
+- `sukramj.dev/go-ha-catalog` 0.4.0 -> 0.5.0 (Home Assistant 2026.11.3).
+- **Home Assistant's birth message is watched on `homeassistant/status`
+  whatever `HASS_BASE_TOPIC` is.** Home Assistant derives its default birth
+  topic from its default prefix, not from the discovery prefix; under a
+  non-default `HASS_BASE_TOPIC` this daemon used to listen on
+  `<HASS_BASE_TOPIC>/status`, where Home Assistant does not announce
+  itself, and so missed its restarts. The topic is now the one go-hamqtt's
+  runtime watches (`Runtime.BirthTopic`).
+- **`MQTT_SERVER` with credentials or without a host is refused** at
+  connect (go-mqtt 1.9.0). A `tcp://user:pass@host:1883` URL used to have
+  its credentials dropped silently; put them in `MQTT_LOGIN` and
+  `MQTT_PASSWORD`. The add-on builds the URL without credentials and is
+  not affected.
+- **The MQTT circuit breaker now sees a broker that stops acknowledging.**
+  A state publish runs under a 5 s deadline, below the client's 20 s
+  acknowledgement timeout, so it ended on its own deadline, which the
+  breaker never counted; a publish that waited at least 4 s and then ran
+  out of time now counts (`BreakerConfig.SlowPublish`). A publish refused
+  while the broker link is down no longer counts (go-mqtt 1.9.0), so an
+  outage alone no longer opens the circuit.
+- **`<name>/maintenance/set/restart` is refused for 30 s after the daemon
+  started** (go-hamqtt's restart latch), so a stream of restart commands
+  restarts a supervised daemon (`HC2M_SUPERVISED`) at most once per 30 s; a
+  later restart works as before. The add-on runs unsupervised
+  (`HC2M_SUPERVISED=0`) and is not affected.
+- The discovery sweep's snapshot window subscribes
+  `<HASS_BASE_TOPIC>/+/+/config` and `<HASS_BASE_TOPIC>/+/+/+/config`
+  instead of `<HASS_BASE_TOPIC>/#`; a broker ACL that granted only
+  `<HASS_BASE_TOPIC>/#` still covers both.
+- A `set` of `{"val":""}` (or a blank string) is now dropped like an empty
+  payload, and the string inside `{"val":"…"}` is trimmed like a plain
+  payload (go-hamqtt 0.42.0).
+- The command router's shutdown drain is stated: accepted commands still
+  run for up to 5 s at shutdown, and what has not started by then is
+  discarded and logged (`publisher.command.stop_discarded`), as go-hamqtt
+  0.42.0 now bounds it.
+- The device-document size check measures the PUBLISH with go-mqtt's own
+  encoder on the connection's protocol version (`PublishSize`) instead of
+  adding an estimated 64 bytes to the topic and payload.
 - Dependencies moved to their vanity import paths: `sukramj.dev/go-ha-catalog` v0.4.0, `sukramj.dev/go-hamqtt` v0.41.0, `sukramj.dev/go-mqtt` v1.8.0.
 - go-ha-catalog 0.3.0 -> 0.3.1 (Home Assistant 2026.10.0), go-hamqtt
   0.38.0 -> 0.39.0, golang.org/x/sync 0.23.0 -> 0.25.0 (#79). The

@@ -18,6 +18,7 @@ import (
 
 	"sukramj.dev/go-mqtt"
 
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/haplane"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/hass"
 )
 
@@ -435,38 +436,28 @@ func TestTheRouterItselfDropsARetainedDelivery(t *testing.T) {
 	}
 }
 
-// TestTheSweepWindowOverlapsTheBirthSubscriptionHarmlessly pins an
-// overlap this step CREATED, so that it is a measured fact rather than a
-// surprise.
+// TestTheSweepWindowDoesNotOverlapTheBirthSubscription pins that the
+// overlap the go-hamqtt sweep once created is gone, and what is left under
+// the discovery prefix.
 //
-// The sweep's snapshot window is `<prefix>/#`, which matches Home
-// Assistant's own birth topic `<prefix>/status`; the two hand-rolled
-// reconcile filters it replaced were `<prefix>/+/+/+/config` shapes and
-// did not. A broker sends one copy per matching subscription and go-mqtt
-// re-matches each copy locally, so while a window is open a birth message
-// reaches the birth handler more than once.
+// Until go-hamqtt v0.42.0 the sweep's snapshot window was `<prefix>/#`,
+// which matches Home Assistant's birth topic `<prefix>/status` under the
+// default prefix, so while a window was open a birth reached the birth
+// handler once per matching subscription. It was harmless here (the
+// sweep's handler ignores a topic publisher.ParseConfigTopic does not
+// match, and the birth handler's republish is idempotent), but
+// openccu-loom measured a doubled physical action from the same shape.
+// v0.42.0 subscribes the two config-topic filters `<prefix>/+/+/config`
+// and `<prefix>/+/+/+/config` instead (go-hamqtt HQ-P1-peer-04), which
+// cover every config topic form and do not match the birth topic.
 //
-// That is harmless HERE and the reason is worth writing down rather than
-// assuming, because the general case is not harmless — openccu-loom
-// measured a doubled physical action from exactly this shape:
-//
-//   - The sweep's own handler ignores anything that is not a parseable
-//     discovery config topic, and `<prefix>/status` is deliberately not
-//     one (publisher.ParseConfigTopic does not match it).
-//   - The birth handler's effect is `publishDiscovery` per device, which
-//     is idempotent: the per-device reconcile is gated against
-//     re-entrancy and publisher.Runtime deduplicates a config against
-//     what it has already published, so the second run writes nothing.
-//   - Neither subscription is in the COMMAND tree, so no command handler
-//     can be reached twice. That is the property that actually matters,
-//     and TestCommandRoutesAreUnambiguous is where it is asserted.
-//
-// The test fails if a third subscription is ever added under the
-// discovery prefix, which is the point at which the reasoning above has
-// to be redone.
-func TestTheSweepWindowOverlapsTheBirthSubscriptionHarmlessly(t *testing.T) {
+// The test fails if another subscription is added under the discovery
+// prefix, or if a window filter matches the birth topic again — the
+// points at which the reasoning above has to be redone. Neither
+// subscription may reach the command tree.
+func TestTheSweepWindowDoesNotOverlapTheBirthSubscription(t *testing.T) {
 	shortWindow(t)
-	b, dev, disc, rec := pinBridge(t)
+	b, dev, _, rec := pinBridge(t)
 	if err := b.subscribeCommands(t.Context()); err != nil {
 		t.Fatalf("subscribeCommands: %v", err)
 	}
@@ -477,27 +468,31 @@ func TestTheSweepWindowOverlapsTheBirthSubscriptionHarmlessly(t *testing.T) {
 	filters := append([]filterQoS(nil), rec.filters...)
 	rec.mu.Unlock()
 
+	birth := b.plane.BirthTopic()
 	var underPrefix []string
 	for _, f := range filters {
 		if strings.HasPrefix(f.Filter, pinPrefix) {
 			underPrefix = append(underPrefix, f.Filter)
 		}
 	}
-	if len(underPrefix) != 2 {
-		t.Fatalf("%d subscriptions under %s (%v), want exactly 2 — the sweep window and the "+
-			"birth topic. A third one needs the overlap reasoning redone.",
-			len(underPrefix), pinPrefix, underPrefix)
+	want := []string{birth, pinPrefix + "/+/+/config", pinPrefix + "/+/+/+/config"}
+	if !slices.Equal(underPrefix, want) {
+		t.Fatalf("subscriptions under %s are %v, want %v — the birth topic and the two "+
+			"window filters. Another one needs the overlap reasoning redone.",
+			pinPrefix, underPrefix, want)
 	}
-	if !publisher.MatchFilter(pinPrefix+"/#", disc.BirthTopic()) {
-		t.Fatalf("%s no longer matches %s; this pin is stale", pinPrefix+"/#", disc.BirthTopic())
+	for _, f := range underPrefix[1:] {
+		if publisher.MatchFilter(f, birth) {
+			t.Errorf("the window filter %s matches the birth topic %s: a birth would reach "+
+				"the birth handler once per matching subscription", f, birth)
+		}
 	}
-	// The half that makes it harmless: the birth topic is not a config
-	// topic, so the sweep's own handler discards it.
-	if _, ok := publisher.ParseConfigTopic(pinPrefix, disc.BirthTopic()); ok {
+	// And the birth topic is not a config topic, so a window could not
+	// judge it even if it were delivered.
+	if _, ok := publisher.ParseConfigTopic(pinPrefix, birth); ok {
 		t.Errorf("%s now parses as a discovery config topic — the sweep would judge Home "+
-			"Assistant's own birth topic", disc.BirthTopic())
+			"Assistant's own birth topic", birth)
 	}
-	// And neither reaches the command tree.
 	for _, f := range underPrefix {
 		if strings.HasPrefix(f, pinRoot) {
 			t.Errorf("%s is under this daemon's own publish root", f)
@@ -588,5 +583,47 @@ func TestMaintenanceIsRoutedBesideTheDeviceRoutes(t *testing.T) {
 	b.commands.WaitIdle()
 	if level.Level() != slog.LevelDebug {
 		t.Errorf("log level = %v after maintenance/set/loglevel debug, want DEBUG", level.Level())
+	}
+}
+
+// TestTheCommandRouterStatesItsStopDrain: shutdown relies on the router
+// running the commands it accepted (stopCommands), and since go-hamqtt
+// v0.42.0 Stop does that only within CommandConfig.StopDrain (decision
+// 74). The budget is stated, and it is the daemon's own drain bound.
+func TestTheCommandRouterStatesItsStopDrain(t *testing.T) {
+	b, _, _, _ := pinBridge(t)
+	if got := b.commandConfig(t.Context()).StopDrain; got != commandDrainTimeout {
+		t.Errorf("CommandConfig.StopDrain = %v, want commandDrainTimeout (%v)", got, commandDrainTimeout)
+	}
+}
+
+// TestTheBirthSubscriptionFollowsHASSBirthTopic: with HASS_BIRTH_TOPIC set
+// the daemon subscribes Home Assistant's birth where the operator moved it —
+// read off the real runtime (haplane.Config.BirthTopic ->
+// publisher.Config.BirthTopic -> Runtime.BirthTopic), not off a string the
+// bridge spells itself — and not on the default topic any more.
+func TestTheBirthSubscriptionFollowsHASSBirthTopic(t *testing.T) {
+	b, _, _, rec := pinBridge(t)
+	const custom = "ha_custom/lifecycle"
+	inst := testLayout(pinRoot)
+	b.plane = haplane.New(hagomqtt.Transport(rec), haplane.Config{
+		Prefix:      pinPrefix,
+		StatusTopic: inst.Connected(),
+		Layout:      hass.NewLayout(inst),
+		QoS:         haplane.QoS(int(pinQoS)),
+		SetFilter:   inst.SetFilter(),
+		BirthTopic:  custom,
+		Logger:      slog.New(slog.DiscardHandler),
+	})
+	rec.mu.Lock()
+	rec.filters = nil
+	rec.mu.Unlock()
+	if err := b.subscribeBirth(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.filters) != 1 || rec.filters[0].Filter != custom {
+		t.Errorf("birth subscription %v, want only %q", rec.filters, custom)
 	}
 }

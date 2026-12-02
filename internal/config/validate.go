@@ -8,6 +8,8 @@ import (
 	"net"
 	"strings"
 
+	"sukramj.dev/go-mqtt/protocol"
+
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/layout"
 )
 
@@ -64,6 +66,11 @@ func Validate(c *Config) error {
 
 	if c.HASSEnable && c.HASSBaseTopic == "" {
 		add("HASS_BASE_TOPIC is required when HASS_ENABLE is true")
+	}
+	if c.HASSBirthTopic != "" {
+		if err := protocol.ValidateTopicName(c.HASSBirthTopic); err != nil {
+			add("HASS_BIRTH_TOPIC %q is not a valid MQTT topic name (no + or #): %v", c.HASSBirthTopic, err)
+		}
 	}
 	rangeCheck("HASS_BIRTH_GRACETIME", c.HASSBirthGracetime, 0, 600)
 
