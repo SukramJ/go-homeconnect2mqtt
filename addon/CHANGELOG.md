@@ -5,6 +5,16 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Added
+
+- **`HASS_BIRTH_TOPIC`** (add-on option `hass_birth_topic`): where Home
+  Assistant announces its restart, for an installation whose MQTT
+  integration uses a non-default birth topic. Empty (the default) keeps
+  `homeassistant/status`. A topic with `+` or `#` is refused at start.
+- **The MQTT circuit breaker is reset on every (re)connect** (go-mqtt
+  1.9.0's recommendation): publishes in flight when the link dropped no
+  longer leave the circuit open after the reconnect.
+
 ### Changed
 
 - `sukramj.dev/go-hamqtt` 0.41.0 -> 0.42.0.

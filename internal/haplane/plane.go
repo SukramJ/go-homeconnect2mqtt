@@ -111,6 +111,12 @@ type Config struct {
 	// encoding, which is never smaller than the 3.1.1 one.
 	PublishSize func(topic string, payload []byte, qos byte) (int, error)
 
+	// BirthTopic is HASS_BIRTH_TOPIC, publisher.Config.BirthTopic: where
+	// Home Assistant announces its (re)start. Empty means the library's
+	// default, `homeassistant/status`. [Plane.BirthTopic] reports the
+	// resolved value.
+	BirthTopic string
+
 	// Logger receives the library's diagnostics.
 	Logger *slog.Logger
 }
@@ -198,6 +204,7 @@ func New(tr publisher.Transport, cfg Config) *Plane {
 				StatusTopic: cfg.StatusTopic,
 				Layout:      cfg.Layout,
 				QoS:         cfg.QoS,
+				BirthTopic:  cfg.BirthTopic,
 				Logger:      logger,
 				// Retract a superseded per-entity config only where the
 				// broker still retains one. Blind, every connection sent one
@@ -246,7 +253,8 @@ func (p *Plane) Runtime() *publisher.Runtime { return p.rt.Load() }
 
 // BirthTopic is the topic Home Assistant announces its (re)start on, the
 // one the runtime itself would watch: publisher.Runtime.BirthTopic, the
-// resolved publisher.Config.BirthTopic. That is `homeassistant/status`
+// resolved publisher.Config.BirthTopic ([Config.BirthTopic], HASS_BIRTH_TOPIC,
+// when the operator set one). Unset it is `homeassistant/status`
 // whatever the discovery prefix is — Home Assistant derives its default
 // birth topic from its constant default prefix, not from the configured
 // discovery prefix (go-hamqtt decision 72) — so `<prefix>/status` is the

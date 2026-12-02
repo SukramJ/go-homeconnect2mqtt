@@ -598,3 +598,61 @@ func TestInstanceConfigIsTheConventionsIntrospection(t *testing.T) {
 		t.Errorf("defaults: maintenance disabled=%v, stats %v; want on, 60s", got.MaintenanceDisabled, got.StatsInterval)
 	}
 }
+
+// fakeConnector connects at once and never drops: enough for a Lifecycle to
+// run its OnConnect callbacks through the real hook path.
+type fakeConnector struct{}
+
+func (fakeConnector) Connect(context.Context) error    { return nil }
+func (fakeConnector) Disconnect(context.Context) error { return nil }
+
+// ackTimeoutPublisher fails every publish as a broker that stopped
+// acknowledging, which the breaker counts.
+type ackTimeoutPublisher struct{}
+
+func (ackTimeoutPublisher) Publish(context.Context, string, []byte, mqtt.QoS, bool, ...mqtt.PublishOption) error {
+	return mqtt.ErrAckTimeout
+}
+
+// TestAConnectClosesTheBreaker: a circuit opened before the (re)connect is
+// closed by the connect itself, through Lifecycle.OnConnect — the hook main
+// registers with resetBreakerOnConnect.
+func TestAConnectClosesTheBreaker(t *testing.T) {
+	t.Parallel()
+	breaker := mqtt.NewBreaker(ackTimeoutPublisher{}, mqtt.BreakerConfig{FailureThreshold: 1})
+	_ = breaker.Publish(t.Context(), "t", nil, mqtt.QoS1, false)
+	if breaker.State() != mqtt.BreakerOpen {
+		t.Fatalf("the breaker is %v after a counted failure, want open", breaker.State())
+	}
+	lc := mqtt.NewLifecycle(mqtt.LifecycleConfig{Logger: slog.New(slog.DiscardHandler)}, fakeConnector{})
+	resetBreakerOnConnect(lc, breaker)
+	if err := lc.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lc.Stop(context.Background()) })
+	if breaker.State() != mqtt.BreakerClosed {
+		t.Errorf("after a connect the breaker is %v, want closed: the reconnect's publishes would "+
+			"fail fast with ErrCircuitOpen", breaker.State())
+	}
+}
+
+// TestThePlaneTakesHASSBirthTopic: the composition root hands
+// HASS_BIRTH_TOPIC to the plane, and a real runtime then watches it; unset,
+// the runtime's own default stands.
+func TestThePlaneTakesHASSBirthTopic(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ set, want string }{
+		{"", publisher.DefaultBirthTopic},
+		{"ha/lifecycle", "ha/lifecycle"},
+	} {
+		cfg := &config.Config{
+			MQTTServer: "tcp://b:1883", MQTTTopic: "homeconnect",
+			HASSBaseTopic: "homeassistant", HASSBirthTopic: tc.set, MQTTQoS: new(1),
+		}
+		plane := haplane.New(&haplane.Transport{}, haPlaneConfig(cfg, testInstance(cfg), nil, nil, slog.New(slog.DiscardHandler)))
+		if got := plane.BirthTopic(); got != tc.want {
+			t.Errorf("HASS_BIRTH_TOPIC %q: the plane watches %q, want %q", tc.set, got, tc.want)
+		}
+		plane.Close()
+	}
+}

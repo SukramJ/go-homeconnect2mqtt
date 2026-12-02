@@ -68,6 +68,11 @@ export HC2M_SUPERVISED=0
 export HC2M_HASS_ENABLE="$(bashio::config 'hass_enable')"
 export HC2M_HASS_DISCOVERY="$(bashio::config 'hass_discovery')"
 export HC2M_HASS_DISCOVERY_REFRESH="$(bashio::config 'hass_discovery_refresh')"
+# Only when set: empty leaves the birth topic to the daemon's default
+# (homeassistant/status); bashio yields "null" for an unset optional option.
+if bashio::config.has_value 'hass_birth_topic'; then
+  export HC2M_HASS_BIRTH_TOPIC="$(bashio::config 'hass_birth_topic')"
+fi
 export HC2M_LANGUAGE="$(bashio::config 'language')"
 export HC2M_DEBUG="$(bashio::config 'debug')"
 

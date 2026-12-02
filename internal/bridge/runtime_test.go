@@ -18,6 +18,7 @@ import (
 
 	"sukramj.dev/go-mqtt"
 
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/haplane"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/hass"
 )
 
@@ -593,5 +594,36 @@ func TestTheCommandRouterStatesItsStopDrain(t *testing.T) {
 	b, _, _, _ := pinBridge(t)
 	if got := b.commandConfig(t.Context()).StopDrain; got != commandDrainTimeout {
 		t.Errorf("CommandConfig.StopDrain = %v, want commandDrainTimeout (%v)", got, commandDrainTimeout)
+	}
+}
+
+// TestTheBirthSubscriptionFollowsHASSBirthTopic: with HASS_BIRTH_TOPIC set
+// the daemon subscribes Home Assistant's birth where the operator moved it —
+// read off the real runtime (haplane.Config.BirthTopic ->
+// publisher.Config.BirthTopic -> Runtime.BirthTopic), not off a string the
+// bridge spells itself — and not on the default topic any more.
+func TestTheBirthSubscriptionFollowsHASSBirthTopic(t *testing.T) {
+	b, _, _, rec := pinBridge(t)
+	const custom = "ha_custom/lifecycle"
+	inst := testLayout(pinRoot)
+	b.plane = haplane.New(hagomqtt.Transport(rec), haplane.Config{
+		Prefix:      pinPrefix,
+		StatusTopic: inst.Connected(),
+		Layout:      hass.NewLayout(inst),
+		QoS:         haplane.QoS(int(pinQoS)),
+		SetFilter:   inst.SetFilter(),
+		BirthTopic:  custom,
+		Logger:      slog.New(slog.DiscardHandler),
+	})
+	rec.mu.Lock()
+	rec.filters = nil
+	rec.mu.Unlock()
+	if err := b.subscribeBirth(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.filters) != 1 || rec.filters[0].Filter != custom {
+		t.Errorf("birth subscription %v, want only %q", rec.filters, custom)
 	}
 }

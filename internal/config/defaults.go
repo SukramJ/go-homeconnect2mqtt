@@ -3,6 +3,8 @@
 
 package config
 
+import "strings"
+
 // Default values applied to zero-valued fields after YAML+env merge.
 // Mandatory fields (e.g. MQTT_SERVER) are intentionally left zero so
 // Validate can report them.
@@ -48,6 +50,8 @@ func applyDefaults(c *Config) {
 	if c.HASSBaseTopic == "" {
 		c.HASSBaseTopic = DefaultHASSBaseTopic
 	}
+	// No default of its own: empty leaves the birth topic to go-hamqtt.
+	c.HASSBirthTopic = strings.TrimSpace(c.HASSBirthTopic)
 	if c.HASSBirthGracetime == 0 {
 		c.HASSBirthGracetime = DefaultHASSBirthGracetime
 	}

@@ -41,6 +41,9 @@ HASS_BASE_TOPIC: "homeassistant"
 # Home Assistant's birth message is watched on homeassistant/status whatever
 # HASS_BASE_TOPIC is: Home Assistant derives its default birth topic from its
 # default prefix, not from the discovery prefix.
+# HASS_BIRTH_TOPIC: set only if you changed the birth topic in Home Assistant's
+# MQTT integration options; empty = homeassistant/status. No + or #.
+HASS_BIRTH_TOPIC: ""
 HASS_BIRTH_GRACETIME: 15
 HASS_DISCOVERY: "full"  # full = expose every feature (long tail disabled by default); curated = primary set only
 

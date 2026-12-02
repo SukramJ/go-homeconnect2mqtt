@@ -336,3 +336,40 @@ func TestMQTTUsesTLS(t *testing.T) {
 		}
 	}
 }
+
+// TestHASSBirthTopic: unset is empty (go-hamqtt's default applies), a value
+// is taken trimmed from the file or the environment, and a wildcard or a
+// NUL is refused naming the key.
+func TestHASSBirthTopic(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		yaml string
+		env  mapEnv
+		want string
+	}{
+		{"unset", "MQTT_SERVER: tcp://h:1883\n", nil, ""},
+		{"blank", "MQTT_SERVER: tcp://h:1883\nHASS_BIRTH_TOPIC: \"  \"\n", nil, ""},
+		{"file", "MQTT_SERVER: tcp://h:1883\nHASS_BIRTH_TOPIC: \" ha/lifecycle \"\n", nil, "ha/lifecycle"},
+		{"environment", "MQTT_SERVER: tcp://h:1883\n", mapEnv{EnvPrefix + "HASS_BIRTH_TOPIC": "ha/lifecycle"}, "ha/lifecycle"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var env Env
+			if tc.env != nil {
+				env = tc.env
+			}
+			cfg, err := Load(strings.NewReader(tc.yaml), env)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.HASSBirthTopic != tc.want {
+				t.Errorf("HASS_BIRTH_TOPIC = %q, want %q", cfg.HASSBirthTopic, tc.want)
+			}
+		})
+	}
+	for _, bad := range []string{"homeassistant/#", "ha/+/status", "ha/\x00"} {
+		_, err := Load(strings.NewReader("MQTT_SERVER: tcp://h:1883\n"), mapEnv{EnvPrefix + "HASS_BIRTH_TOPIC": bad})
+		if err == nil || !strings.Contains(err.Error(), "HASS_BIRTH_TOPIC") {
+			t.Errorf("HASS_BIRTH_TOPIC %q: err = %v, want a refusal naming the key", bad, err)
+		}
+	}
+}
