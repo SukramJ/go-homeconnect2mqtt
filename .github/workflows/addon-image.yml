@@ -3,7 +3,7 @@ name: "Add-on: Build and Push"
 # Builds the Home Assistant add-on image (addon/Dockerfile: HA base + bashio +
 # run.sh entrypoint) once per architecture and pushes per-arch tags to ghcr.io.
 # The add-on manifest references ghcr.io/sukramj/go-homeconnect2mqtt-addon-{arch};
-# the Supervisor substitutes {arch} (amd64/aarch64/armv7) and pulls it.
+# the Supervisor substitutes {arch} (amd64/aarch64) and pulls it.
 # Triggered on tag pushes and via workflow_dispatch.
 # yamllint disable-line rule:truthy
 on:
