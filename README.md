@@ -70,6 +70,73 @@ your profile ZIP (or pre-parsed `<haId>.json` files) there and point the
 `profile_zip`/`description` options at it. Keys (`psk64`/`iv64`) are supplied via
 the add-on options and stay on your Home Assistant host.
 
+## Docker (standalone)
+
+No standalone image is published; the image on ghcr.io is the Home Assistant
+add-on, which needs the Supervisor. Build the standalone image from the
+repository root instead:
+
+```sh
+make docker      # tags go-homeconnect2mqtt:<version> and go-homeconnect2mqtt:latest
+# or, without make:
+docker build -t go-homeconnect2mqtt .
+```
+
+It is a distroless image running as `nonroot` (uid 65532) with both binaries
+and `mapping.yaml` in `/app`, and `/config` as the volume for your files.
+Relative paths in `devices.yaml` (`description: ./profiles/…`) are resolved
+from the working directory, so run with `-w /config` and keep the profiles
+under it. `mapping.yaml` is then not next to the working directory, so name it
+explicitly:
+
+```sh
+# Parse the profile ZIP into /config/profiles (hc-util is in the same image).
+docker run --rm -v "$PWD:/config" -w /config --user "$(id -u):$(id -g)" \
+  --entrypoint /app/hc-util go-homeconnect2mqtt parse profile.zip --out ./profiles
+
+# Run the daemon.
+docker run -d --name homeconnect2mqtt --restart unless-stopped \
+  -v "$PWD:/config" -w /config --user "$(id -u):$(id -g)" \
+  go-homeconnect2mqtt \
+  --config /config/config.yaml --devices /config/devices.yaml --mapping /app/mapping.yaml
+```
+
+Or with Compose:
+
+```yaml
+services:
+  homeconnect2mqtt:
+    image: go-homeconnect2mqtt:latest
+    restart: unless-stopped
+    user: "1000:1000"             # owner of ./config on the host
+    working_dir: /config
+    volumes:
+      - ./config:/config
+    command: ["--config", "/config/config.yaml", "--devices", "/config/devices.yaml",
+              "--mapping", "/app/mapping.yaml"]
+    # environment:                # any config key can be overridden as HC2M_<KEY>
+    #   HC2M_WEB_ENABLE: "true"
+    #   HC2M_WEB_BIND: "0.0.0.0:8080"
+    # ports:
+    #   - "8080:8080"
+```
+
+Notes:
+
+- **Appliance host:** set `host:` in `devices.yaml` to the appliance's IP
+  address. The distroless image has no mDNS resolver, so `.local` names
+  generally do not resolve inside the container.
+- **TLS-PSK appliances** (`connection_type: TLS`) are not supported by this
+  image: it is built without cgo, and such a device reports offline with a log
+  note. Build `addon/Dockerfile` instead (cgo + OpenSSL, `-tags tlspsk`), or
+  run `make build-tlspsk` outside a container.
+- **Web UI:** it binds `127.0.0.1:8080` by default; inside a container set
+  `WEB_BIND: "0.0.0.0:8080"` and publish the port. Set `WEB_USER` /
+  `WEB_PASSWORD` when the port is reachable from your network.
+- **Restarts:** with a restart policy (`--restart`, `restart:`) the daemon's
+  `maintenance/set/restart` topic works as intended. Without one, set
+  `HC2M_SUPERVISED=0` (see [Maintenance](#maintenance)).
+
 ## MQTT topics
 
 Since 0.15.0 the topic tree follows the

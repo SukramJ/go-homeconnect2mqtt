@@ -163,11 +163,13 @@ Fix any `✗` (wrong/missing host, asleep appliance, wrong keys) before moving o
 homeconnect2mqtt --config ./config.yaml --devices ./devices.yaml
 ```
 
-Docker:
+Docker (build the image first with `make docker`; no standalone image is
+published — see [Docker (standalone)](../README.md#docker-standalone)):
 
 ```sh
-docker run --rm -v "$PWD:/config" -w /config go-homeconnect2mqtt \
-  --config /config/config.yaml --devices /config/devices.yaml
+docker run --rm -v "$PWD:/config" -w /config --user "$(id -u):$(id -g)" \
+  go-homeconnect2mqtt \
+  --config /config/config.yaml --devices /config/devices.yaml --mapping /app/mapping.yaml
 ```
 
 What to expect:
