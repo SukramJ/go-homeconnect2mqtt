@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. The format loosely
 follows Keep a Changelog; versions track `internal/version/version.go`.
 
+## [0.22.0] - 2026-12-13
+
+### Changed
+
+- `sukramj.dev/go-hamqtt` 0.42.0 -> 0.44.0.
+- `sukramj.dev/go-ha-catalog` 0.5.0 -> 0.6.1 (Home Assistant 2026.12.2).
+- `sukramj.dev/go-mqtt` 1.9.0 -> 1.9.1.
+- `github.com/SukramJ/go-bridgeui` 0.4.0 -> 0.4.1.
+- `github.com/coder/websocket` 1.8.15 -> 1.8.16.
+- Built with Go 1.27.5.
+
+### Documentation
+
+- The README describes building and running the standalone Docker image
+  (`make docker`).
+
 ## [0.21.0] - 2026-12-02
 
 ### Added
