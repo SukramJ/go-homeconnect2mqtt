@@ -227,6 +227,20 @@ provided the feature exists:
 ### Hood — dynamic
 - **Fan** (`generate_hood_fan`): from `Cooking.Common.Option.Hood.VentingLevel` /
   `IntensiveLevel`. ⚠️ Fan off via **DELETE** `/ro/activeProgram` (#386).
+  - **Stage > 0** (#93): a `VentingLevel` stage other than `FanOff` is applied by
+    `POST /ro/activeProgram` with `Cooking.Common.Program.Hood.Venting` and the stage as
+    option, plus `IntensiveLevel = 0` when that option is writable and its enumeration maps
+    0 to `IntensiveStageOff`. Only for type `Hood` with an enumerated `VentingLevel` and a
+    Venting program in the profile; a stage the enumeration does not list is refused before
+    sending. Observed on one model only (Bosch DWK87FN60/03, reporter's patched build): a
+    `/ro/values` write changed only the reported stage (reporter's statement, no unpatched
+    log); the program start moved the motor (1→3: 15→46.9 W, no pause or beep, light
+    unchanged; boost = `FanStage04`, 135.7 W; boost→2: 24.8 W).
+  - Still `/ro/values` in our code: stage 0 / `FanOff` (not the DELETE above — open),
+    `IntensiveLevel` writes. Untested: `FanOff` while running, a stage chosen while the hood
+    is off (the `access` gate runs first), timer resets, a running Automatic program, whether
+    `IntensiveLevel = 0` was ever sent on hardware (that model lists only
+    `IntensiveStageOff`), other models.
 - **Light** (`generate_hood_light`): `Cooking.Common.Setting.Lighting` (+ `LightingBrightness`,
   `Cooking.Hood.Setting.ColorTemperaturePercent`).
 - **Ambient light** (`generate_hood_ambient_light`): `BSH.Common.Setting.AmbientLight*`.

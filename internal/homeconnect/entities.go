@@ -61,6 +61,14 @@ func (e *Entity) UID() int { return e.Desc.UID }
 // Name returns the feature name (may be "").
 func (e *Entity) Name() string { return e.Desc.Name }
 
+// setShadow records an optimistically written raw value; the confirmed
+// value follows via NOTIFY.
+func (e *Entity) setShadow(raw any) {
+	e.mu.Lock()
+	e.valueShadow = raw
+	e.mu.Unlock()
+}
+
 // Access returns the current (possibly NOTIFY-updated) access mode.
 func (e *Entity) Access() string {
 	e.mu.RLock()

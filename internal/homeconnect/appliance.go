@@ -217,17 +217,76 @@ func (a *Appliance) WriteValue(ctx context.Context, uid int, value any) error {
 	if err != nil {
 		return err
 	}
+	if handled, err := a.writeHoodVentingLevel(ctx, e, raw); handled {
+		return err
+	}
 	resp, err := a.session.WriteValues(ctx, []map[string]any{{"uid": uid, "value": raw}})
 	if err != nil {
 		return err
 	}
 	// Optimistically set the shadow value (real value follows via NOTIFY).
 	if resp != nil && resp.Code == nil {
-		e.mu.Lock()
-		e.valueShadow = raw
-		e.mu.Unlock()
+		e.setShadow(raw)
 	}
 	return nil
+}
+
+// Hood feature names used by the venting-level start path.
+const (
+	hoodVentingLevel   = "Cooking.Common.Option.Hood.VentingLevel"
+	hoodIntensiveLevel = "Cooking.Common.Option.Hood.IntensiveLevel"
+	hoodVentingProgram = "Cooking.Common.Program.Hood.Venting"
+)
+
+// writeHoodVentingLevel applies a hood fan stage by (re)starting the Venting
+// program with the stage as its option: on a Bosch DWK87FN60/03, according to
+// the reporter, a /ro/values write of VentingLevel changed only the reported
+// stage, while the program start changed the motor speed (issue #93; patch by
+// @Benniphx). The valid stages come from the
+// VentingLevel enumeration of the profile; a stage it does not list is
+// refused before anything is sent, even without a Venting program. handled
+// is false when the write is not a hood fan stage (appliance type not Hood,
+// another feature, no enumeration, a non-numeric value, no Venting program,
+// stage 0 or FanOff); the caller then falls back to the /ro/values write.
+func (a *Appliance) writeHoodVentingLevel(ctx context.Context, e *Entity, raw any) (handled bool, err error) {
+	if e.Name() != hoodVentingLevel || !e.Desc.IsEnum() || a.Info().Type != "Hood" {
+		return false, nil
+	}
+	stage, numeric := asInt(raw)
+	if !numeric {
+		return false, nil
+	}
+	name, listed := e.Desc.Enumeration[stage]
+	if !listed {
+		return true, fmt.Errorf("homeconnect: unsupported hood stage %d", stage)
+	}
+	program, ok := a.EntityByName(hoodVentingProgram)
+	if !ok || stage <= 0 || name == "FanOff" {
+		return false, nil
+	}
+	options := []map[string]any{{"uid": e.UID(), "value": stage}}
+	intensive, resetIntensive := a.EntityByName(hoodIntensiveLevel)
+	resetIntensive = resetIntensive && intensive.Writable() && intensive.Desc.Enumeration[0] == "IntensiveStageOff"
+	if resetIntensive {
+		options = append(options, map[string]any{"uid": intensive.UID(), "value": 0})
+	}
+	resp, err := a.StartProgram(ctx, program.UID(), options, StartStandard)
+	if err != nil {
+		return true, err
+	}
+	if resp == nil {
+		return true, nil
+	}
+	if cerr := codeError(resp); cerr != nil {
+		return true, cerr
+	}
+	// Optimistically set the shadow values, as the /ro/values path does
+	// (the real values follow via NOTIFY).
+	e.setShadow(stage)
+	if resetIntensive {
+		intensive.setShadow(0)
+	}
+	return true, nil
 }
 
 // SelectProgram posts the chosen program (without starting it) to

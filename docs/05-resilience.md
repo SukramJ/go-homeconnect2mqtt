@@ -75,6 +75,13 @@ when parsing `initValue`; wrong group ID format.
    the standard start crashes with `NoneType.start` when nothing has been preselected).
 3. **Command-based:** `BSH.Common.Command.StartProgram` (if present).
 4. Hood fan off: **DELETE** `/ro/activeProgram` instead of value 0.
+5. Hood fan stage > 0 (#93): `POST /ro/activeProgram` with `Cooking.Common.Program.Hood.Venting`
+   and the `VentingLevel` stage as option (path 1), instead of a `/ro/values` write — on a Bosch
+   DWK87FN60/03, according to the reporter (no unpatched run or log), the value write changed
+   only the reported stage; the program start changed the motor speed (one model, reporter's
+   measurements; details in `04-device-mapping.md`
+   "Hood — dynamic"). Stage 0 / `FanOff` is still a `/ro/values` write in our code, not
+   item 4 (open, untested on hardware).
 
 ### FK-5 — Dynamic `access` (write window) ★★
 
