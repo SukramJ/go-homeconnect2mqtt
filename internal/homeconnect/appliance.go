@@ -243,17 +243,17 @@ const (
 // the reporter, a /ro/values write of VentingLevel changed only the reported
 // stage, while the program start changed the motor speed (issue #93; patch by
 // @Benniphx). The valid stages come from the
-// VentingLevel enumeration of the profile; a stage it does not list is
-// refused before anything is sent, even without a Venting program. handled
-// is false when the write is not a hood fan stage (appliance type not Hood,
-// another feature, no enumeration, a non-numeric value, no Venting program,
-// stage 0 or FanOff); the caller then falls back to the /ro/values write.
+// VentingLevel enumeration of the profile; a stage above 0 it does not list
+// is refused before anything is sent, even without a Venting program.
+// handled is false when the write is not a hood fan stage (appliance type
+// not Hood, another feature, no enumeration, a non-numeric value, stage 0 or
+// below, no Venting program, FanOff); the caller then falls back to the /ro/values write.
 func (a *Appliance) writeHoodVentingLevel(ctx context.Context, e *Entity, raw any) (handled bool, err error) {
 	if e.Name() != hoodVentingLevel || !e.Desc.IsEnum() || a.Info().Type != "Hood" {
 		return false, nil
 	}
 	stage, numeric := asInt(raw)
-	if !numeric {
+	if !numeric || stage <= 0 {
 		return false, nil
 	}
 	name, listed := e.Desc.Enumeration[stage]
@@ -261,7 +261,7 @@ func (a *Appliance) writeHoodVentingLevel(ctx context.Context, e *Entity, raw an
 		return true, fmt.Errorf("homeconnect: unsupported hood stage %d", stage)
 	}
 	program, ok := a.EntityByName(hoodVentingProgram)
-	if !ok || stage <= 0 || name == "FanOff" {
+	if !ok || name == "FanOff" {
 		return false, nil
 	}
 	options := []map[string]any{{"uid": e.UID(), "value": stage}}

@@ -54,8 +54,8 @@ func TestHoodVentingLevelStartsProgramWithOptions(t *testing.T) {
 			t.Errorf("stage %d: unexpected program request %+v", i+1, msg)
 		}
 	}
-	if err := appliance.WriteValue(context.Background(), ventingUID, 5); err == nil {
-		t.Fatal("accepted a stage absent from the hood profile")
+	if err := appliance.WriteValue(context.Background(), ventingUID, 5); err == nil || len(session.raw) != 4 || len(session.written) != 0 {
+		t.Fatal("a stage absent from the hood profile must fail before sending")
 	}
 	if err := appliance.WriteValue(context.Background(), powerUID, "Off"); err != nil {
 		t.Fatal(err)
@@ -203,5 +203,50 @@ func TestHoodVentingFanOffKeepsValueWrite(t *testing.T) {
 	}
 	if len(session.raw) != 0 || len(session.written) != 1 || session.written[0][0]["value"] != 0 {
 		t.Fatalf("FanOff must stay a value write, got raw=%+v written=%+v", session.raw, session.written)
+	}
+}
+
+func TestHoodVentingFallsBackToValueWrite(t *testing.T) {
+	withoutProgram := func(d *profile.Description) {
+		d.Entries = d.Entries[:2]
+	}
+	tests := []struct {
+		name   string
+		mutate func(*profile.Description)
+		value  any
+	}{
+		{name: "no Venting program", mutate: withoutProgram, value: "FanStage02"},
+		{name: "appliance is not a hood", mutate: func(d *profile.Description) { d.Info.Type = "Oven" }, value: "FanStage02"},
+		{name: "stage 0 not in the enumeration", mutate: func(d *profile.Description) {
+			delete(d.Entries[0].Enumeration, 0)
+		}, value: 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			desc := hoodRefusalDescription()
+			tc.mutate(desc)
+			session := &fakeSession{writeResp: &Message{Action: ActionResponse}}
+			app := NewAppliance(session, desc, nil)
+			if err := app.WriteValue(t.Context(), 11, tc.value); err != nil {
+				t.Fatal(err)
+			}
+			if len(session.raw) != 0 || len(session.written) != 1 {
+				t.Fatalf("want one value write, got raw=%+v written=%+v", session.raw, session.written)
+			}
+		})
+	}
+}
+
+func TestHoodVentingSkipsReadOnlyIntensiveReset(t *testing.T) {
+	desc := hoodRefusalDescription()
+	desc.Entries[1].Access = "read"
+	session := &fakeSession{writeResp: &Message{Action: ActionResponse}}
+	app := NewAppliance(session, desc, nil)
+	if err := app.WriteValue(t.Context(), 11, "FanStage01"); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{{"program": 12, "options": []map[string]any{{"uid": 11, "value": 1}}}}
+	if len(session.raw) != 1 || !reflect.DeepEqual(session.raw[0].Data, want) {
+		t.Fatalf("a read-only IntensiveLevel must not be reset, got %+v", session.raw)
 	}
 }
