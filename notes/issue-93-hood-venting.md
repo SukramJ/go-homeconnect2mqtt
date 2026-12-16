@@ -51,22 +51,53 @@ and reported back, but the motor keeps its speed. Starting
 1. `VentingLevel` set to `FanOff` while the hood is running: what happens?
 2. Stage 2 chosen while the hood is off: does it start, do nothing, or error?
 
-## State (2026-12-16)
+## State (2026-12-16, evening)
 
-Branch `fix/hood-venting-program`: reporter patch ported, gaps 1–3 closed
-(refusal via response code → error, shadow only on success, bite-proven;
-SPDX header; docs/04 + docs/05 FK-4 item 5 from the fact note below, read
-back by Fable, four wording fixes applied), changelog entry under
-`[Unreleased]` crediting @Benniphx. `make check`, `make build` and
-`make version-check` are green. Committed locally, not yet pushed.
+- **PR #94** (`fix/hood-venting-program`) is open and ready for the owner to
+  merge. CI is green on `7e7177c` (lint, build, tlspsk, CodeQL, tests on
+  ubuntu/windows/macos).
+- **Commits:**
+  - `6019a11`: port of the reporter patch, plus gaps 1–3.
+  - `7e7177c`: review fixes. Stage ≤ 0 is checked before the enumeration
+    lookup, so a hood without a 0 entry still writes stage 0 via
+    /ro/values. Tests for the fallbacks (no Venting program, non-hood type,
+    stage 0 not listed) and for a read-only IntensiveLevel; an unlisted
+    stage sends nothing.
+- **Gaps 1–3 closed:**
+  - A refusal (session error or response code) returns an error; shadow
+    values are set only on success; bite-proven.
+  - SPDX header on the test file.
+  - docs/04 "Hood — dynamic" and docs/05 FK-4 item 5, written from the
+    fact note below. Fable read them back; four wording fixes were applied.
+- **Changelog:** entry under `[Unreleased]` crediting @Benniphx.
+- **Review** (Opus): no high/medium findings, so no Fable confirmation was
+  needed. Deferred, and listed in the PR body under "Deferred from the
+  review":
+  - #1 An unlisted stage gives HTTP 500 instead of 400. Fixing it needs an
+    invalid-value sentinel in `mapDispatchError` (`internal/web/routes.go`),
+    which is a web API change (docs/08). Separate follow-up.
+  - #5 The IntensiveLevel reset assumes `IntensiveStageOff` is at key 0
+    (patch behaviour; the alternative is untested on hardware).
+  - Not in the PR body: `valueShadow` has no production reader
+    (pre-existing).
+- **Side finding:** the "Dependabot auto-merge" workflow ends in
+  `startup_failure` on every PR, including Dependabot's own. Separate issue,
+  not filed yet.
+- **Environment:** `make check` finds `gofumpt` only with
+  `$(go env GOPATH)/bin` on PATH. The macOS CI runner can sit in the queue
+  until it is cancelled; rerun with `gh run rerun <id> --failed`.
 
 ## Next step
 
-Push + PR after the owner's go. Opus code review, plus a bounded Fable read on
-top (CLAUDE.md review row). Gaps 4–5 once the reporter answers comment
-7778713980: FanOff → DELETE /ro/activeProgram? Bypass `Writable()` for a
-stage chosen while off? Same PR if it is still open. Gap 6: name it in the
-review.
+Gaps 4–5 wait for the reporter's answer to comment 7778713980:
+
+- Gap 4: should FanOff go via `DELETE /ro/activeProgram`?
+- Gap 5: should the `Writable()` check be bypassed for a stage chosen while
+  the hood is off?
+
+Implement them in PR #94 if it is still open, otherwise on a new branch.
+Any new reference statement needs a Fable fact note first (CLAUDE.md model
+table). Gap 6 (the hard-coded Type "Hood" gate) is named in the PR body.
 
 ## Fable fact note (2026-12-16, for docs/04, docs/05 FK-4, changelog, doc comment)
 
