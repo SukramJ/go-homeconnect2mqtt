@@ -195,14 +195,70 @@ func TestHoodVentingProgramSetsShadowValues(t *testing.T) {
 	}
 }
 
-func TestHoodVentingFanOffKeepsValueWrite(t *testing.T) {
-	session := &fakeSession{writeResp: &Message{Action: ActionResponse}}
-	app := NewAppliance(session, hoodRefusalDescription(), nil)
-	if err := app.WriteValue(t.Context(), 11, "FanOff"); err != nil {
-		t.Fatal(err)
+func TestHoodVentingFanOffDeletesActiveProgram(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*profile.Description)
+		value  any
+		key    int
+	}{
+		{name: "FanOff by name", value: "FanOff", key: 0},
+		{name: "FanOff by key", value: 0, key: 0},
+		{name: "FanOff at a key other than 0", mutate: func(d *profile.Description) {
+			d.Entries[0].Enumeration = map[int]string{1: "FanStage01", 9: "FanOff"}
+		}, value: "FanOff", key: 9},
 	}
-	if len(session.raw) != 0 || len(session.written) != 1 || session.written[0][0]["value"] != 0 {
-		t.Fatalf("FanOff must stay a value write, got raw=%+v written=%+v", session.raw, session.written)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			desc := hoodRefusalDescription()
+			if tc.mutate != nil {
+				tc.mutate(desc)
+			}
+			session := &fakeSession{writeResp: &Message{Action: ActionResponse}}
+			app := NewAppliance(session, desc, nil)
+			if err := app.WriteValue(t.Context(), 11, tc.value); err != nil {
+				t.Fatal(err)
+			}
+			if len(session.written) != 0 || len(session.raw) != 1 {
+				t.Fatalf("FanOff must send only a DELETE, got raw=%+v written=%+v", session.raw, session.written)
+			}
+			if msg := session.raw[0]; msg.Resource != "/ro/activeProgram" || msg.Action != ActionDelete {
+				t.Fatalf("want DELETE /ro/activeProgram, got %+v", msg)
+			}
+			venting, _ := app.EntityByName("Cooking.Common.Option.Hood.VentingLevel")
+			intensive, _ := app.EntityByName("Cooking.Common.Option.Hood.IntensiveLevel")
+			if venting.valueShadow != tc.key || intensive.valueShadow != nil {
+				t.Fatalf("shadow venting=%v intensive=%v, want %d and none", venting.valueShadow, intensive.valueShadow, tc.key)
+			}
+		})
+	}
+}
+
+func TestHoodVentingFanOffRefusalIsReported(t *testing.T) {
+	code := 500
+	tests := []struct {
+		name    string
+		resp    *Message
+		sendErr error
+	}{
+		{name: "code in response", resp: &Message{Action: ActionResponse, Resource: "/ro/activeProgram", Code: &code}},
+		{name: "session error", sendErr: errors.New("boom")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			session := &fakeSession{writeResp: tc.resp, writeErr: tc.sendErr}
+			app := NewAppliance(session, hoodRefusalDescription(), nil)
+			if err := app.WriteValue(t.Context(), 11, "FanOff"); err == nil {
+				t.Fatal("refused DELETE must return an error")
+			}
+			if len(session.written) != 0 {
+				t.Fatalf("refusal must not fall back to a value write, got %+v", session.written)
+			}
+			venting, _ := app.EntityByName("Cooking.Common.Option.Hood.VentingLevel")
+			if venting.valueShadow != nil {
+				t.Fatalf("shadow set despite refusal: %v", venting.valueShadow)
+			}
+		})
 	}
 }
 
@@ -216,6 +272,8 @@ func TestHoodVentingFallsBackToValueWrite(t *testing.T) {
 		value  any
 	}{
 		{name: "no Venting program", mutate: withoutProgram, value: "FanStage02"},
+		{name: "FanOff without Venting program", mutate: withoutProgram, value: "FanOff"},
+		{name: "FanOff on a non-hood", mutate: func(d *profile.Description) { d.Info.Type = "Oven" }, value: "FanOff"},
 		{name: "appliance is not a hood", mutate: func(d *profile.Description) { d.Info.Type = "Oven" }, value: "FanStage02"},
 		{name: "stage 0 not in the enumeration", mutate: func(d *profile.Description) {
 			delete(d.Entries[0].Enumeration, 0)

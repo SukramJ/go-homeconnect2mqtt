@@ -80,8 +80,9 @@ when parsing `initValue`; wrong group ID format.
    DWK87FN60/03, according to the reporter (no unpatched run or log), the value write changed
    only the reported stage; the program start changed the motor speed (one model, reporter's
    measurements; details in `04-device-mapping.md`
-   "Hood — dynamic"). Stage 0 / `FanOff` is still a `/ro/values` write in our code, not
-   item 4 (open, untested on hardware).
+   "Hood — dynamic"). `FanOff` is sent as `DELETE /ro/activeProgram` (item 4, #386); on a
+   DWK87FN60/03 the `/ro/values` write left the fan running (reporter, #93); the DELETE is
+   untested on hardware.
 
 ### FK-5 — Dynamic `access` (write window) ★★
 

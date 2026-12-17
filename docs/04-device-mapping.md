@@ -236,11 +236,17 @@ provided the feature exists:
     `/ro/values` write changed only the reported stage (reporter's statement, no unpatched
     log); the program start moved the motor (1→3: 15→46.9 W, no pause or beep, light
     unchanged; boost = `FanStage04`, 135.7 W; boost→2: 24.8 W).
-  - Still `/ro/values` in our code: stage 0 / `FanOff` (not the DELETE above — open),
-    `IntensiveLevel` writes. Untested: `FanOff` while running, a stage chosen while the hood
-    is off (the `access` gate runs first), timer resets, a running Automatic program, whether
-    `IntensiveLevel = 0` was ever sent on hardware (that model lists only
-    `IntensiveStageOff`), other models.
+  - **`FanOff`** (#93): the stage the enumeration names `FanOff` is sent as `DELETE
+    /ro/activeProgram` (the ⚠️ above, #386), under the same conditions (type `Hood`,
+    enumerated `VentingLevel`, Venting program in the profile). On the DWK87FN60/03, with the
+    reporter's patched build, the `/ro/values` write of `FanOff` from stage 2 left the fan
+    running (one run, no bridge log; 22 s later HA still showed stage 2, 19.4 W; the response
+    to the write was not observed). The DELETE is untested on hardware.
+  - Stage chosen while the hood is off (same model and build, one run): after `FanStage02` the
+    hood was on stage 2 and the light came on (0 → 24.9 W).
+  - Still `/ro/values` in our code: `IntensiveLevel` writes. Untested: timer resets, a
+    running Automatic program, whether `IntensiveLevel = 0` was ever sent on hardware (that
+    model lists only `IntensiveStageOff`), other models.
 - **Light** (`generate_hood_light`): `Cooking.Common.Setting.Lighting` (+ `LightingBrightness`,
   `Cooking.Hood.Setting.ColorTemperaturePercent`).
 - **Ambient light** (`generate_hood_ambient_light`): `BSH.Common.Setting.AmbientLight*`.

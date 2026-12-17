@@ -116,3 +116,29 @@ table). Gap 6 (the hard-coded Type "Hood" gate) is named in the PR body.
 - Confirmed in code: the intensive reset only happens when it is writable and
   maps 0 to IntensiveStageOff; an unlisted stage is refused before sending; a
   refusal returns an error and sets no shadow. No high or medium defects.
+
+## Update 2026-12-17 — reporter answer, gaps 4–5
+
+- Reporter answer (#93, 2026-12-16T20:53Z, patched build a4338a9, one run each
+  via HA, no log): O1 `FanOff` from stage 2 → fan kept running, HA still
+  stage 2 after 22 s, 19.4 W. O2 `FanStage02` with hood off → starts on
+  stage 2, light on, 0 → 24.9 W.
+- **Gap 4 implemented:** the VentingLevel stage the enumeration names
+  `FanOff` (any key) → `StopActiveProgram` (DELETE /ro/activeProgram), same
+  gate as stage > 0 (type Hood, enumerated VentingLevel, Venting program).
+  Success sets the VentingLevel shadow to the FanOff key; refusal returns the
+  error, no shadow, no /ro/values fallback. Tests inverted/added, bite-proven
+  (branch removed → FanOff tests red, incl. FanOff at key 9 starting the
+  program with stage 9).
+- **Gap 5:** no code change (O2 passed the `Writable()` gate); docs/04 states O2.
+- Fable fact note 2026-12-17: the DELETE is untested on hardware; allowed
+  wording in all four texts: "`FanOff` is sent as `DELETE /ro/activeProgram`
+  (FK-4 item 4, #386); on a DWK87FN60/03 the `/ro/values` write left the fan
+  running (reporter, #93); the DELETE is untested on hardware." Forbidden:
+  "DELETE stops the fan", "value write refused/500", other models.
+- `SendRaw` turns a response code into `*CodeResponseError`
+  (`internal/homeconnect/session.go:493`), so `dispatch.go` discarding the
+  message loses no refusal.
+- **Next:** Fable recommends asking the reporter to test the branch build
+  before the release: FanOff from stage 2 and from boost, then a stage again,
+  plus the log line.

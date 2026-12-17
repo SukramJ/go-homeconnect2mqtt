@@ -15,8 +15,9 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   only the reported stage; the program start changed the motor speed
   (measured on that one model). The valid stages come from the hood's
   profile; a stage the profile does not list is refused, and a refused
-  program start is now reported as an error. "Off" still uses the previous
-  path. Thanks to @Benniphx for the patch and the
+  program start is now reported as an error. `FanOff` is sent as
+  `DELETE /ro/activeProgram` (docs/05-resilience.md FK-4 item 4); on that model the value write left the
+  fan running (reporter, #93); the DELETE is untested on hardware. Thanks to @Benniphx for the patch and the
   measurements on real hardware.
 
 ## [0.22.0] - 2026-12-13

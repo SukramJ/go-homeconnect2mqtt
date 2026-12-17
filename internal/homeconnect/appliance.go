@@ -245,23 +245,34 @@ const (
 // @Benniphx). The valid stages come from the
 // VentingLevel enumeration of the profile; a stage above 0 it does not list
 // is refused before anything is sent, even without a Venting program.
+// The stage the enumeration names FanOff is sent as DELETE /ro/activeProgram
+// instead (docs/05-resilience.md FK-4 item 4, #386): on a DWK87FN60/03 the
+// /ro/values write left the fan running (reporter, #93); the DELETE is
+// untested on hardware.
 // handled is false when the write is not a hood fan stage (appliance type
 // not Hood, another feature, no enumeration, a non-numeric value, stage 0 or
-// below, no Venting program, FanOff); the caller then falls back to the /ro/values write.
+// below unless named FanOff, no Venting program); the caller then falls back
+// to the /ro/values write.
 func (a *Appliance) writeHoodVentingLevel(ctx context.Context, e *Entity, raw any) (handled bool, err error) {
 	if e.Name() != hoodVentingLevel || !e.Desc.IsEnum() || a.Info().Type != "Hood" {
 		return false, nil
 	}
 	stage, numeric := asInt(raw)
-	if !numeric || stage <= 0 {
+	if !numeric {
 		return false, nil
 	}
-	name, listed := e.Desc.Enumeration[stage]
+	if e.Desc.Enumeration[stage] == "FanOff" {
+		return a.stopHoodVenting(ctx, e, stage)
+	}
+	if stage <= 0 {
+		return false, nil
+	}
+	_, listed := e.Desc.Enumeration[stage]
 	if !listed {
 		return true, fmt.Errorf("homeconnect: unsupported hood stage %d", stage)
 	}
 	program, ok := a.EntityByName(hoodVentingProgram)
-	if !ok || name == "FanOff" {
+	if !ok {
 		return false, nil
 	}
 	options := []map[string]any{{"uid": e.UID(), "value": stage}}
@@ -286,6 +297,28 @@ func (a *Appliance) writeHoodVentingLevel(ctx context.Context, e *Entity, raw an
 	if resetIntensive {
 		intensive.setShadow(0)
 	}
+	return true, nil
+}
+
+// stopHoodVenting sends DELETE /ro/activeProgram (FK-4 item 4) for the FanOff
+// stage when the profile has a Venting program; its effect is untested on
+// hardware. Otherwise the caller falls
+// back to the /ro/values write. A refusal is returned and sets no shadow value.
+func (a *Appliance) stopHoodVenting(ctx context.Context, e *Entity, stage int) (handled bool, err error) {
+	if _, ok := a.EntityByName(hoodVentingProgram); !ok {
+		return false, nil
+	}
+	resp, err := a.StopActiveProgram(ctx)
+	if err != nil {
+		return true, err
+	}
+	if resp == nil {
+		return true, nil
+	}
+	if cerr := codeError(resp); cerr != nil {
+		return true, cerr
+	}
+	e.setShadow(stage)
 	return true, nil
 }
 
