@@ -142,3 +142,7 @@ table). Gap 6 (the hard-coded Type "Hood" gate) is named in the PR body.
 - **Next:** Fable recommends asking the reporter to test the branch build
   before the release: FanOff from stage 2 and from boost, then a stage again,
   plus the log line.
+- 2026-12-17: asked the reporter to check the branch build (issue comment
+  7797002162): FanOff from stage 2 and from boost, then stage 2 again; log
+  only on failure. PR #94 body updated (FanOff path, gap 5, open DELETE
+  check). Release waits for that answer.
