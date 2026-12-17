@@ -227,6 +227,26 @@ provided the feature exists:
 ### Hood — dynamic
 - **Fan** (`generate_hood_fan`): from `Cooking.Common.Option.Hood.VentingLevel` /
   `IntensiveLevel`. ⚠️ Fan off via **DELETE** `/ro/activeProgram` (#386).
+  - **Stage > 0** (#93): a `VentingLevel` stage other than `FanOff` is applied by
+    `POST /ro/activeProgram` with `Cooking.Common.Program.Hood.Venting` and the stage as
+    option, plus `IntensiveLevel = 0` when that option is writable and its enumeration maps
+    0 to `IntensiveStageOff`. Only for type `Hood` with an enumerated `VentingLevel` and a
+    Venting program in the profile; a stage the enumeration does not list is refused before
+    sending. Observed on one model only (Bosch DWK87FN60/03, reporter's patched build): a
+    `/ro/values` write changed only the reported stage (reporter's statement, no unpatched
+    log); the program start moved the motor (1→3: 15→46.9 W, no pause or beep, light
+    unchanged; boost = `FanStage04`, 135.7 W; boost→2: 24.8 W).
+  - **`FanOff`** (#93): the stage the enumeration names `FanOff` is sent as `DELETE
+    /ro/activeProgram` (the ⚠️ above, #386), under the same conditions (type `Hood`,
+    enumerated `VentingLevel`, Venting program in the profile). On the DWK87FN60/03, with the
+    reporter's patched build, the `/ro/values` write of `FanOff` from stage 2 left the fan
+    running (one run, no bridge log; 22 s later HA still showed stage 2, 19.4 W; the response
+    to the write was not observed). The DELETE is untested on hardware.
+  - Stage chosen while the hood is off (same model and build, one run): after `FanStage02` the
+    hood was on stage 2 and the light came on (0 → 24.9 W).
+  - Still `/ro/values` in our code: `IntensiveLevel` writes. Untested: timer resets, a
+    running Automatic program, whether `IntensiveLevel = 0` was ever sent on hardware (that
+    model lists only `IntensiveStageOff`), other models.
 - **Light** (`generate_hood_light`): `Cooking.Common.Setting.Lighting` (+ `LightingBrightness`,
   `Cooking.Hood.Setting.ColorTemperaturePercent`).
 - **Ambient light** (`generate_hood_ambient_light`): `BSH.Common.Setting.AmbientLight*`.

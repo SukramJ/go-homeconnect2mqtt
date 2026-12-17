@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. The format loosely
 follows Keep a Changelog; versions track `internal/version/version.go`.
 
+## [Unreleased]
+
+### Fixed
+
+- **Hood fan stage is set by starting the Venting program** (#93). Setting
+  the *Venting level* of a hood to a stage above off (re)starts the
+  `Venting` program with that stage as its option (and resets the intensive
+  stage to off where the profile offers that) instead of writing the value.
+  On a Bosch DWK87FN60/03, according to the reporter, the value write changed
+  only the reported stage; the program start changed the motor speed
+  (measured on that one model). The valid stages come from the hood's
+  profile; a stage the profile does not list is refused, and a refused
+  program start is now reported as an error. `FanOff` is sent as
+  `DELETE /ro/activeProgram` (docs/05-resilience.md FK-4 item 4); on that model the value write left the
+  fan running (reporter, #93); the DELETE is untested on hardware. Thanks to @Benniphx for the patch and the
+  measurements on real hardware.
+
 ## [0.22.0] - 2026-12-13
 
 ### Changed
