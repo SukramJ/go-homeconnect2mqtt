@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SukramJ/go-bridgeui"
 	"github.com/SukramJ/go-bridgeui/diagreport"
 	"golang.org/x/sync/errgroup"
 
@@ -98,6 +99,10 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 
 	var cfgRef atomic.Pointer[config.Config]
 	var connTypes atomic.Pointer[[]string]
+	// heads carries each kept report's head to `<name>/maintenance/report`
+	// once the broker is up, without holding up the operation.
+	heads := diagreport.NewHeads()
+	heads.Logger = logger
 	reportOpts := diagreport.Options{
 		Dir:         diag.Dir(os.Getenv),
 		Bridge:      diag.Bridge(),
@@ -111,7 +116,8 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 			}
 			return nil
 		}),
-		Logger: logger,
+		OnReport: heads.Offer,
+		Logger:   logger,
 	}
 	reports, err := diagreport.Open(reportOpts)
 	if err != nil {
@@ -251,7 +257,11 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	// graceful shutdown SIGTERM starts — stop cancels ctx, the deferred
 	// shutdown publishes `connected` 0, and run exits 0 — and it is only
 	// honoured where a supervisor restarts the process afterwards.
-	instance := publisher.NewInstance(haLink, instanceConfig(cfg, inst, len(specs), &level, stop, logger))
+	// `maintenance/set/report` cuts a device report; the profile reader is
+	// the bridge's, set below before the router starts.
+	deviceReports := &bridgeui.DeviceReports{Store: reports, Logger: logger}
+	instance := publisher.NewInstance(haLink,
+		instanceConfig(cfg, inst, len(specs), &level, stop, reportCommand(ctx, deviceReports), logger))
 
 	br, err := bridge.New(bridge.Deps{
 		Config: cfg, MQTT: session, Logger: logger,
@@ -261,6 +271,7 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	if err != nil {
 		return err
 	}
+	deviceReports.Onboarding = br.Onboarding()
 
 	// Registered before Start so the very first connect takes it too, and
 	// on EVERY (re)connect rather than only at boot: the broker publishes
@@ -278,6 +289,13 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	}
 	startup.Finish(nil)
 	startup = nil
+	if instance.Maintenance() {
+		go func() {
+			_ = heads.Run(ctx, func(ctx context.Context, body []byte) error {
+				return instance.PublishMaintenance(ctx, body, "report")
+			})
+		}()
+	}
 	defer func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
@@ -495,6 +513,7 @@ func instanceConfig(
 	appliances int,
 	level *slog.LevelVar,
 	shutdown func(),
+	report publisher.MaintenanceHandler,
 	logger *slog.Logger,
 ) publisher.InstanceConfig {
 	return publisher.InstanceConfig{
@@ -512,8 +531,17 @@ func instanceConfig(
 		Supervised:          publisher.DetectSupervised(supervisedEnv),
 		Shutdown:            shutdown,
 		StatsInterval:       publisher.StatsInterval(cfg.StatsIntervalSeconds()),
+		Commands:            map[string]publisher.MaintenanceHandler{"report": report},
 		Logger:              logger,
 	}
+}
+
+// reportCommand is `<name>/maintenance/set/report`: the payload names an
+// appliance as its topics do, and its device report is cut in the
+// background under the daemon's ctx — the handler's own ends when it
+// returns — one at a time.
+func reportCommand(ctx context.Context, reports *bridgeui.DeviceReports) publisher.MaintenanceHandler {
+	return func(_ context.Context, v publisher.SetValue) { reports.Request(ctx, v.Text) }
 }
 
 // brokerMaxPacketSize reports the largest packet the BROKER said it would

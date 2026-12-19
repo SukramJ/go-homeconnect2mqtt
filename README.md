@@ -254,6 +254,8 @@ switches it off (and `<name>/info` says so).
 | `<name>/maintenance/set/loglevel` | `error`, `warn`, `info` or `debug`: the daemon's log level, until the next start |
 | `<name>/maintenance/set/restart` | any payload: a graceful shutdown — `connected` goes to `0`, the process exits 0 — and only where a supervisor restarts it afterwards; otherwise refused and logged at `warn` |
 | `<name>/maintenance/stats` | retained process statistics (`rss`, `heapUsed`, `heapTotal`, `cpu`, `uptime`, `ts`) every `MQTT_STATS_INTERVAL` seconds (default `60`, `0` = off) |
+| `<name>/maintenance/set/report` | an appliance's name, as in its topics: cuts its device profile report (see [Diagnostic reports](#diagnostic-reports)) in the background; a request while one runs is dropped |
+| `<name>/maintenance/report` | retained head of the newest diagnostic report (`id`, `kind`, `subject`, `model`, `trigger`, `start`, `end`, `outcome`, `code`, `responsibility`, `summary`), published when a report is kept — for a Home Assistant notification |
 
 Whether a supervisor restarts the daemon is answered by `HC2M_SUPERVISED`
 (`1`/`true` or `0`/`false`) when it is set, and otherwise detected: systemd,
@@ -348,6 +350,11 @@ every feature the profile describes with its current value and what the
 bridge maps of it (curated, generic, skipped, unknown), and a **learn
 recording** captures every value the appliance reports while you operate it,
 with your notes. Both go into the *Device support* issue form.
+
+Without the web UI, `<name>/maintenance/set/report` with an appliance's
+name cuts its device profile, and `<name>/maintenance/report` carries the
+head of the newest report (see [Maintenance](#maintenance)); both need
+maintenance switched on.
 
 The newest 20 reports per kind are kept in `$HC2M_DATA_DIR/diagreports`
 (the add-on: `/data/diagreports`), else

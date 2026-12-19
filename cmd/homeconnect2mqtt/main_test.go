@@ -552,7 +552,9 @@ func TestInstanceConfigIsTheConventionsIntrospection(t *testing.T) {
 	}
 	var level slog.LevelVar
 	stopped := false
-	got := instanceConfig(cfg, testInstance(cfg), 2, &level, func() { stopped = true }, slog.New(slog.DiscardHandler))
+	var report string
+	reported := func(_ context.Context, v publisher.SetValue) { report = v.Text }
+	got := instanceConfig(cfg, testInstance(cfg), 2, &level, func() { stopped = true }, reported, slog.New(slog.DiscardHandler))
 
 	if got.Name != "go-homeconnect2mqtt" {
 		t.Errorf("info.name = %q, want the Go project name", got.Name)
@@ -580,6 +582,10 @@ func TestInstanceConfigIsTheConventionsIntrospection(t *testing.T) {
 	if !stopped {
 		t.Error("Shutdown is not the daemon's graceful stop")
 	}
+	got.Commands["report"](context.Background(), publisher.SetValue{Text: "Oven"})
+	if report != "Oven" {
+		t.Error("maintenance/set/report is not the daemon's device report")
+	}
 	if got.Supervised == nil {
 		t.Fatal("no Supervised answer: a restart would always be refused")
 	}
@@ -593,7 +599,7 @@ func TestInstanceConfigIsTheConventionsIntrospection(t *testing.T) {
 
 	// The defaults: maintenance on, stats every 60 s.
 	cfg.MQTTMaintenance, cfg.MQTTStatsInterval = nil, nil
-	got = instanceConfig(cfg, testInstance(cfg), 1, &level, func() {}, slog.New(slog.DiscardHandler))
+	got = instanceConfig(cfg, testInstance(cfg), 1, &level, func() {}, reported, slog.New(slog.DiscardHandler))
 	if got.MaintenanceDisabled || got.StatsInterval != 60*time.Second {
 		t.Errorf("defaults: maintenance disabled=%v, stats %v; want on, 60s", got.MaintenanceDisabled, got.StatsInterval)
 	}
