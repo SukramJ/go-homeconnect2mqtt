@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -129,9 +130,9 @@ func TestDir(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{map[string]string{"HC2M_DATA_DIR": "/data", "XDG_STATE_HOME": "/x", "HOME": "/h"}, "/data/diagreports"},
-		{map[string]string{"XDG_STATE_HOME": "/x", "HOME": "/h"}, "/x/homeconnect2mqtt/diagreports"},
-		{map[string]string{"HOME": "/h"}, "/h/.local/state/homeconnect2mqtt/diagreports"},
+		{map[string]string{"HC2M_DATA_DIR": "/data", "XDG_STATE_HOME": "/x", "HOME": "/h"}, filepath.Join("/data", "diagreports")},
+		{map[string]string{"XDG_STATE_HOME": "/x", "HOME": "/h"}, filepath.Join("/x", "homeconnect2mqtt", "diagreports")},
+		{map[string]string{"HOME": "/h"}, filepath.Join("/h", ".local", "state", "homeconnect2mqtt", "diagreports")},
 		{map[string]string{}, ""},
 	} {
 		if got := Dir(env(tc.env)); got != tc.want {

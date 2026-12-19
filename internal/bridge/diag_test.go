@@ -166,8 +166,7 @@ func TestConnAttemptReports(t *testing.T) {
 	if count() != 1 {
 		t.Fatalf("first failure: %d reports", count())
 	}
-	r := waitReport(t, st, diagreport.KindConnection)
-	if r.Trigger != "start" || r.Outcome != diagreport.OutcomeFailed {
+	if r := waitReport(t, st, diagreport.KindConnection); r.Trigger != "start" || r.Outcome != diagreport.OutcomeFailed {
 		t.Fatalf("first report %+v", r.Summary())
 	}
 	run(errors.New("still down"))
@@ -184,15 +183,24 @@ func TestConnAttemptReports(t *testing.T) {
 	if count() != 2 {
 		t.Fatalf("drop: %d reports", count())
 	}
-	r = waitReport(t, st, diagreport.KindConnection)
-	if r.Trigger != "drop" || r.Outcome != diagreport.OutcomeSucceeded {
-		t.Fatalf("drop report %+v", r.Summary())
-	}
 	b.noteDrop(d)
 	run(homeconnect.ErrHandshakeTimeout)
-	r = waitReport(t, st, diagreport.KindConnection)
-	if r.Diagnosis.Code != diag.CodeInitTimeout {
-		t.Fatalf("diagnosis %+v", r.Diagnosis)
+	if count() != 3 {
+		t.Fatalf("second drop: %d reports", count())
+	}
+	// A coarse clock (Windows) can give reports the same start, so they
+	// are told apart by content rather than by order.
+	var drops, timeouts int
+	for _, sum := range st.List(diagreport.KindConnection) {
+		switch {
+		case sum.Trigger == "drop" && sum.Outcome == diagreport.OutcomeSucceeded:
+			drops++
+		case sum.Trigger == "drop" && sum.Code == diag.CodeInitTimeout:
+			timeouts++
+		}
+	}
+	if drops != 1 || timeouts != 1 {
+		t.Fatalf("drop reports %+v", st.List(diagreport.KindConnection))
 	}
 }
 
