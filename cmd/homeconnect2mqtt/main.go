@@ -17,10 +17,12 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/SukramJ/go-bridgeui/diagreport"
 	"golang.org/x/sync/errgroup"
 
 	"sukramj.dev/go-hamqtt/publisher"
@@ -30,6 +32,7 @@ import (
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/bridge"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/config"
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/diag"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/haplane"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/hass"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/layout"
@@ -71,29 +74,76 @@ func run(args []string, stderr io.Writer) int {
 	return 0
 }
 
-func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error {
-	cfg, err := loadConfig(configPath)
-	if err != nil {
-		return err
-	}
-
+func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err error) {
 	// A LevelVar rather than a level, because the level is no longer fixed
 	// for the life of the process: `<name>/maintenance/set/loglevel`
-	// (mqtt-smarthome 2.0 §7) moves it at runtime.
+	// (mqtt-smarthome 2.0 §7) moves it at runtime. It governs the console
+	// only: the capture keeps every debug record for the diagnostic
+	// reports, whatever the level.
 	var level slog.LevelVar
-	if cfg.Debug {
-		level.Set(slog.LevelDebug)
-	}
 	// RedactAttr enforces the redaction contract at the handler: attrs
 	// keyed like secrets (psk/iv/serialNumber/mac/shipSki/deviceID,
 	// docs/03-profile-format.md §6) are masked before they reach the log.
-	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: &level, ReplaceAttr: profile.RedactAttr}))
+	// The capture's redactor does the same for the reports, and also
+	// scrubs every known secret value from every text.
+	redactor := diagreport.NewRedactor()
+	redactor.AddSecretKey(diag.SecretKeys...)
+	console := slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: &level, ReplaceAttr: profile.RedactAttr})
+	capture := diagreport.NewCapture(console, diagreport.CaptureOptions{Redactor: redactor})
+	logger := slog.New(capture)
 	// Route slog.Default() through the same guard: library fallbacks (e.g.
 	// a nil SessionConfig.Logger) must not bypass redaction.
 	slog.SetDefault(logger)
 	logger.Info("starting", slog.String("version", version.Version))
+
+	var cfgRef atomic.Pointer[config.Config]
+	var connTypes atomic.Pointer[[]string]
+	reportOpts := diagreport.Options{
+		Dir:         diag.Dir(os.Getenv),
+		Bridge:      diag.Bridge(),
+		Capture:     capture,
+		Catalog:     diag.Catalog(),
+		Classifiers: []diagreport.Classifier{diag.Classify, bridge.Classify},
+		Describe:    diag.Describe,
+		Environment: diag.Environment(cfgRef.Load, func() []string {
+			if p := connTypes.Load(); p != nil {
+				return *p
+			}
+			return nil
+		}),
+		Logger: logger,
+	}
+	reports, err := diagreport.Open(reportOpts)
+	if err != nil {
+		// A report directory that cannot be created is no reason not to
+		// run: the reports then stay in memory.
+		logger.Warn("diagreport.open", slog.String("err", err.Error()),
+			slog.String("note", "diagnostic reports are kept in memory only"))
+		reportOpts.Dir = ""
+		if reports, err = diagreport.Open(reportOpts); err != nil {
+			return err
+		}
+	}
+	startup := reports.Begin(diagreport.KindStartup, diagreport.Begin{Trigger: "start", Global: true})
+	defer func() {
+		if startup != nil {
+			startup.Finish(err)
+		}
+	}()
+
+	step := startup.Step(diag.StepConfig)
+	cfg, err := loadConfig(configPath)
+	step.End(err)
+	if err != nil {
+		return err
+	}
+	cfgRef.Store(cfg)
+	redactor.AddSecret(diag.Secrets(cfg)...)
+	if cfg.Debug {
+		level.Set(slog.LevelDebug)
+	}
 	for _, key := range cfg.Removed {
-		logger.Warn("config.key_removed", slog.String("key", key),
+		logger.Warn("config.key_removed", slog.String("option", key),
 			slog.String("note", config.RemovedKeyNote(key)+"; the key is ignored"))
 	}
 	inst, err := layout.New(cfg.MQTTTopic)
@@ -101,10 +151,21 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 		return fmt.Errorf("config: MQTT_TOPIC: %w", err)
 	}
 
+	step = startup.Step(diag.StepDevices)
 	specs, err := loadDeviceSpecs(devicesPath, logger)
+	step.End(err)
 	if err != nil {
 		return err
 	}
+	types := make([]string, 0, len(specs))
+	for i := range specs {
+		dc := &specs[i].Config
+		redactor.AddSecret(dc.PSK64, dc.IV64)
+		startup.Identify("device", dc.Name, dc.HaID, specs[i].Description.HaID, dc.Host, dc.Description)
+		types = append(types, string(dc.ConnectionType))
+	}
+	connTypes.Store(&types)
+	startup.Env("devices", strconv.Itoa(len(specs)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -170,8 +231,11 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 	var disc *hass.Discovery
 	if cfg.HASSEnable {
 		disc = hass.New(plane, cfg.HASSBaseTopic, cfg.MQTTTopic, cfg.Language, cfg.HASSDiscovery == "curated", logger)
-		if cat, err := mapping.Load(mappingPath); err != nil {
-			logger.Warn("mapping.load", slog.String("err", err.Error()))
+		mstep := startup.Step(diag.StepMapping)
+		cat, merr := mapping.Load(mappingPath)
+		mstep.End(merr) // tolerated: discovery runs without the enrichment
+		if merr != nil {
+			logger.Warn("mapping.load", slog.String("err", merr.Error()))
 		} else {
 			disc.SetEnricher(cat)
 			logger.Info("mapping.loaded", slog.Int("features", cat.Len()))
@@ -192,7 +256,7 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 	br, err := bridge.New(bridge.Deps{
 		Config: cfg, MQTT: session, Logger: logger,
 		Devices: specs, HASS: disc, State: store, Plane: plane,
-		Instance: instance,
+		Instance: instance, Reports: reports,
 	})
 	if err != nil {
 		return err
@@ -206,9 +270,14 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 	// runtime and opens the state plane's dedup gate, both of which
 	// describe a broker connection rather than this process.
 	lc.OnConnect(br.PublishOnline)
-	if err := lc.Start(ctx); err != nil {
+	step = startup.Step(diag.StepMQTT)
+	err = lc.Start(ctx)
+	step.End(err)
+	if err != nil {
 		return fmt.Errorf("mqtt: %w", err)
 	}
+	startup.Finish(nil)
+	startup = nil
 	defer func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
@@ -220,7 +289,10 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) error 
 		return br.Run(ctx)
 	}
 
-	webSrv := web.New(web.Config{Bind: cfg.WebBind, User: cfg.WebUser, Password: cfg.WebPassword, App: cfg},
+	webSrv := web.New(web.Config{
+		Bind: cfg.WebBind, User: cfg.WebUser, Password: cfg.WebPassword, App: cfg,
+		Reports: reports, Onboarding: br.Onboarding(),
+	},
 		store, br,
 		web.VersionInfo{Version: version.Version, Commit: version.Commit, BuildDate: version.BuildDate},
 		client.IsConnected, logger)

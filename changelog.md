@@ -5,6 +5,37 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Added
+
+- **Diagnostic reports** (go-bridgeui `diagreport`, concept
+  `docs/concept-v1-diagnoseberichte.md` there). Every start, every appliance
+  connection that fails or drops and every refused or failed `set` leaves a
+  report: steps with typed errors (response code, crypto reason, broker
+  reason code), the appliance's exchanges at header level (resource,
+  action, code — never data), and the debug log of exactly that operation,
+  whatever the log level. A diagnosis reads it into a stable code with who
+  acts and what to try (14 Home Connect codes, e.g. `tls-psk-unsupported`,
+  `crypto-desync`, `write-window-closed`; README *Diagnostic reports*). The
+  web UI's new **Diagnostics** section lists them, downloads both variants
+  and opens the issue form prefilled. Secrets (passwords, `psk64`, `iv64`)
+  are in no variant; the public one hashes haId, serials, addresses and
+  names. Kept: the newest 20 per kind in `$HC2M_DATA_DIR/diagreports`
+  (add-on `/data/diagreports`), else the XDG state directory.
+- **Device profile and learn recording** for appliances with missing
+  features: every feature of the profile with its value and what the bridge
+  maps of it (curated by `mapping.yaml`, generic, skipped with the reason,
+  unknown), and a recording of every value the appliance reports while you
+  operate it, with your notes. New issue form *Device support*
+  (`device_support.yml`, also in German).
+- Bug report form: a *Diagnostic report* field; with the pasted report the
+  debug log and the topic dump are not needed (AI_POLICY.md updated).
+
+### Changed
+
+- `github.com/SukramJ/go-bridgeui` 0.4.1 -> 0.5.0.
+- The `config.key_removed` warning names the key as `option` instead of
+  `key`, which the log redaction masked (#59).
+
 ### Fixed
 
 - **Hood fan stage is set by starting the Venting program** (#93). Setting

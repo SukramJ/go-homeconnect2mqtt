@@ -112,6 +112,12 @@ func (c *Catalog) Excluded(feature string) bool {
 	return c.features[feature].Exclude
 }
 
+// Has reports whether the catalogue has an entry for the feature.
+func (c *Catalog) Has(feature string) bool {
+	_, ok := c.features[feature]
+	return ok
+}
+
 // Len reports how many features carry enrichment.
 func (c *Catalog) Len() int { return len(c.features) }
 

@@ -52,12 +52,17 @@ const (
 
 // Device is one appliance worker: appliance + reconnect manager + topics.
 type Device struct {
-	name    string
-	haID    string
-	app     *homeconnect.Appliance
-	manager *homeconnect.Manager
-	topics  deviceTopics
-	pub     *devicePublisher
+	name     string
+	haID     string
+	host     string
+	connType string
+	app      *homeconnect.Appliance
+	manager  *homeconnect.Manager
+	topics   deviceTopics
+	pub      *devicePublisher
+
+	// diag is the device's part of the diagnostic reports.
+	diag diagState
 
 	// Injectable for deterministic tests; defaults to manager.Run.
 	runFn func(ctx context.Context) error
@@ -139,11 +144,13 @@ func buildDevice(b *Bridge, spec DeviceSpec) (*Device, error) {
 	app := homeconnect.NewAppliance(session, spec.Description, b.logger.With(slog.String("device", dc.Name)))
 
 	dev := &Device{
-		name:   dc.Name,
-		haID:   haID,
-		app:    app,
-		topics: newDeviceTopics(b.layout, haID),
-		pub:    newDevicePublisher(b.logger.With(slog.String("device", dc.Name))),
+		name:     dc.Name,
+		haID:     haID,
+		host:     host,
+		connType: string(dc.ConnectionType),
+		app:      app,
+		topics:   newDeviceTopics(b.layout, haID),
+		pub:      newDevicePublisher(b.logger.With(slog.String("device", dc.Name))),
 	}
 	app.OnUpdate(func(e *homeconnect.Entity) { b.onUpdate(dev, e) })
 	dev.manager = homeconnect.NewManager(app, homeconnect.ReconnectConfig{
@@ -152,6 +159,7 @@ func buildDevice(b *Bridge, spec DeviceSpec) (*Device, error) {
 		Jitter:         b.cfg.ReconnectJitterDuration(),
 		Logger:         b.logger.With(slog.String("device", dc.Name)),
 		OnState:        func(s homeconnect.ConnectionState) { b.onState(dev, s) },
+		Attempt:        b.connAttempt(dev),
 	})
 	dev.runFn = dev.manager.Run
 	return dev, nil
@@ -302,6 +310,7 @@ func (b *Bridge) onUpdate(d *Device, e *homeconnect.Entity) {
 		return
 	}
 	d.pub.enqueue(d.topics.state(e), statusValue(e))
+	d.diag.notify(e)
 	if b.state != nil {
 		b.state.UpdateFeature(d.name, b.featureView(d, e))
 	}
@@ -350,6 +359,9 @@ func (b *Bridge) featureView(d *Device, e *homeconnect.Entity) state.Feature {
 // `<name>/connected` with the fleet.
 func (b *Bridge) onState(d *Device, s homeconnect.ConnectionState) {
 	connected := s == homeconnect.StateConnected
+	if s == homeconnect.StateReconnecting {
+		b.noteDrop(d)
+	}
 	d.linkMu.Lock()
 	d.link.state = s
 	b.publish(d.topics.ConnectionState(), string(s))

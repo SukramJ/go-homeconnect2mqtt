@@ -122,7 +122,7 @@ func (s *AESSocket) currentConn() (*websocket.Conn, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conn == nil {
-		return nil, cryptoErrf("not connected")
+		return nil, cryptoErrf(reasonNotConnected)
 	}
 	return s.conn, nil
 }

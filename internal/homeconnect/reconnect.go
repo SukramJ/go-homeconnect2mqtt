@@ -42,6 +42,12 @@ type ReconnectConfig struct {
 	LogThrottle    time.Duration // min interval between repeated offline logs
 	Logger         *slog.Logger
 	OnState        func(ConnectionState)
+	// Attempt, when set, wraps every connect attempt: it gets the
+	// attempt's context and returns the context to connect with and a func
+	// that receives the attempt's result (nil once connected). It runs on
+	// the loop's goroutine, after OnState(StateConnecting); the bridge
+	// records a diagnostic report through it.
+	Attempt func(ctx context.Context) (context.Context, func(error))
 
 	// Injectable for deterministic tests; defaults to the real rng.
 	randInt func(int64) int64
@@ -145,8 +151,14 @@ func (m *Manager) Run(ctx context.Context) error {
 	}
 }
 
-// connectOnce applies the optional connect timeout around conn.Connect.
-func (m *Manager) connectOnce(ctx context.Context) error {
+// connectOnce applies the optional connect timeout around conn.Connect and
+// reports the attempt to the Attempt hook.
+func (m *Manager) connectOnce(ctx context.Context) (err error) {
+	if m.cfg.Attempt != nil {
+		var done func(error)
+		ctx, done = m.cfg.Attempt(ctx)
+		defer func() { done(err) }()
+	}
 	if m.cfg.ConnectTimeout <= 0 {
 		return m.conn.Connect(ctx)
 	}

@@ -234,8 +234,12 @@ type setRequest struct {
 }
 
 // reject logs a `set` this daemon will not carry out, at warn, with its
-// topic and payload — the spec's MUST for a rejected or failed request.
-func (b *Bridge) reject(ctx context.Context, d *Device, req setRequest, msg string, attrs ...slog.Attr) {
+// topic and payload — the spec's MUST for a rejected or failed request —
+// and records a command report with err, the typed cause.
+func (b *Bridge) reject(ctx context.Context, d *Device, req setRequest, msg string, err error, attrs ...slog.Attr) {
+	// Logged first: the report starts with the device's recent log, this
+	// line included.
+	defer b.reportCommand(d, req, msg, err)
 	all := append([]slog.Attr{
 		slog.String("device", d.name),
 		slog.String("topic", req.topic),
@@ -259,7 +263,7 @@ func (b *Bridge) handleSet(parent context.Context, d *Device, req setRequest) {
 
 	entity, ok := b.resolveEntity(d, rel)
 	if !ok {
-		b.reject(parent, d, req, "bridge.command_unknown_feature")
+		b.reject(parent, d, req, "bridge.command_unknown_feature", fmt.Errorf("%w: %s", ErrFeatureNotFound, rel))
 		return
 	}
 
@@ -268,7 +272,7 @@ func (b *Bridge) handleSet(parent context.Context, d *Device, req setRequest) {
 
 	if isProgramKind(entity.Desc.Kind) || entity.Desc.Kind == profile.KindProgram {
 		if req.value.Structured() {
-			b.reject(ctx, d, req, "bridge.command_rejected", slog.String("reason", "a program takes a plain value"))
+			b.reject(ctx, d, req, "bridge.command_rejected", fmt.Errorf("%w: a program takes a plain value", ErrUnroutable), slog.String("reason", "a program takes a plain value"))
 			return
 		}
 	}
@@ -287,7 +291,7 @@ func (b *Bridge) handleSet(parent context.Context, d *Device, req setRequest) {
 	default:
 		v, err := b.writeValue(entity, req.value)
 		if err != nil {
-			b.reject(ctx, d, req, "bridge.command_rejected", slog.String("err", err.Error()))
+			b.reject(ctx, d, req, "bridge.command_rejected", fmt.Errorf("%w: %w", ErrUnroutable, err), slog.String("err", err.Error()))
 			return
 		}
 		b.writeWithWindow(ctx, d, req, entity, v)
@@ -367,12 +371,12 @@ func (b *Bridge) writeWithWindow(ctx context.Context, d *Device, req setRequest,
 				return
 			}
 			if !isWriteWindowError(err) || attempt >= b.cmdRetries {
-				b.reject(ctx, d, req, "bridge.write_failed",
+				b.reject(ctx, d, req, "bridge.write_failed", err,
 					slog.Int("uid", e.UID()), slog.String("err", err.Error()))
 				return
 			}
 		} else if attempt >= b.cmdRetries {
-			b.reject(ctx, d, req, "bridge.write_not_writable",
+			b.reject(ctx, d, req, "bridge.write_not_writable", fmt.Errorf("%w: %s (access %s)", ErrNotWritable, e.Name(), e.Access()),
 				slog.Int("uid", e.UID()), slog.String("access", e.Access()))
 			return
 		}
@@ -413,17 +417,17 @@ func (b *Bridge) handleProgramControl(parent context.Context, d *Device, rel str
 func (b *Bridge) startSelectedProgram(ctx context.Context, d *Device, req setRequest) {
 	sp, ok := d.app.EntityByName("BSH.Common.Root.SelectedProgram")
 	if !ok {
-		b.reject(ctx, d, req, "bridge.no_selected_program")
+		b.reject(ctx, d, req, "bridge.no_selected_program", fmt.Errorf("%w: the appliance has no selected-program feature", ErrNoProgram))
 		return
 	}
 	sel, ok := sp.Value().(string)
 	if !ok || sel == "" {
-		b.reject(ctx, d, req, "bridge.no_program_selected")
+		b.reject(ctx, d, req, "bridge.no_program_selected", fmt.Errorf("%w: no program is selected", ErrNoProgram))
 		return
 	}
 	uid, ok := b.resolveProgramUID(d, sel)
 	if !ok {
-		b.reject(ctx, d, req, "bridge.unknown_program", slog.String("program", sel))
+		b.reject(ctx, d, req, "bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, sel), slog.String("program", sel))
 		return
 	}
 	b.startProgram(ctx, d, req, uid, sel)
@@ -445,7 +449,7 @@ func (b *Bridge) startProgram(ctx context.Context, d *Device, req setRequest, pr
 func (b *Bridge) startNamedProgram(ctx context.Context, d *Device, req setRequest, name string) {
 	uid, ok := b.resolveProgramUID(d, name)
 	if !ok {
-		b.reject(ctx, d, req, "bridge.unknown_program", slog.String("program", name))
+		b.reject(ctx, d, req, "bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, name), slog.String("program", name))
 		return
 	}
 	b.startProgram(ctx, d, req, uid, name)
@@ -454,7 +458,7 @@ func (b *Bridge) startNamedProgram(ctx context.Context, d *Device, req setReques
 func (b *Bridge) selectNamedProgram(ctx context.Context, d *Device, req setRequest, name string) {
 	uid, ok := b.resolveProgramUID(d, name)
 	if !ok {
-		b.reject(ctx, d, req, "bridge.unknown_program", slog.String("program", name))
+		b.reject(ctx, d, req, "bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, name), slog.String("program", name))
 		return
 	}
 	b.runProgramCall(ctx, d, req, "select", func() error { _, err := d.app.SelectProgram(ctx, uid, nil); return err })
@@ -516,7 +520,7 @@ func (b *Bridge) startStrategy(d *Device) homeconnect.ProgramStartStrategy {
 // runProgramCall runs a program control call and logs a device error.
 func (b *Bridge) runProgramCall(ctx context.Context, d *Device, req setRequest, action string, fn func() error) {
 	if err := fn(); err != nil {
-		b.reject(ctx, d, req, "bridge.program_call_failed",
+		b.reject(ctx, d, req, "bridge.program_call_failed", err,
 			slog.String("action", action), slog.String("err", err.Error()))
 	}
 }

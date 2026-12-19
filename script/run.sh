@@ -64,6 +64,10 @@ export HC2M_MQTT_STATS_INTERVAL="$(bashio::config 'stats_interval')"
 # otherwise detect says nothing about a restart policy.
 export HC2M_SUPERVISED=0
 
+# Diagnostic reports survive a restart in the add-on's own volume
+# (/data/diagreports).
+export HC2M_DATA_DIR=/data
+
 # --- Home Assistant discovery + misc ---
 export HC2M_HASS_ENABLE="$(bashio::config 'hass_enable')"
 export HC2M_HASS_DISCOVERY="$(bashio::config 'hass_discovery')"

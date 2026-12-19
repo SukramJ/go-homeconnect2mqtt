@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SukramJ/go-bridgeui/diagreport"
 )
 
 // SessionConfig parameterises a session.
@@ -345,7 +347,7 @@ func (s *Session) handshake(ctx context.Context, cs *connState) error {
 	case err := <-cs.recvErr:
 		return fmt.Errorf("homeconnect: handshake await initialValues: %w", err)
 	case <-time.After(s.cfg.HandshakeTimeout):
-		return errors.New("homeconnect: handshake timeout awaiting initialValues")
+		return ErrHandshakeTimeout
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -491,8 +493,12 @@ func (s *Session) send(ctx context.Context, m *Message) error {
 
 // sendSync sends a request and waits for the correlated RESPONSE, applying
 // the send timeout. A non-nil response code becomes a *CodeResponseError.
-func (s *Session) sendSync(ctx context.Context, m *Message) (*Message, error) {
+func (s *Session) sendSync(ctx context.Context, m *Message) (resp *Message, err error) {
 	s.resolveDefaults(m, true)
+	if rec := diagreport.FromContext(ctx); rec != nil {
+		start := time.Now()
+		defer func() { rec.Message(exchange(m, resp, err, start)) }()
+	}
 	ch := make(chan *Message, 1)
 	s.pendingMu.Lock()
 	s.pending[m.MsgID] = ch
@@ -512,16 +518,17 @@ func (s *Session) sendSync(ctx context.Context, m *Message) (*Message, error) {
 	}
 
 	select {
-	case resp, ok := <-ch:
+	case r, ok := <-ch:
+		resp = r
 		if !ok {
-			return nil, errors.New("homeconnect: connection closed awaiting response")
+			return nil, ErrConnectionClosed
 		}
 		if cerr := codeError(resp); cerr != nil {
 			return resp, cerr
 		}
 		return resp, nil
 	case <-time.After(s.cfg.SendTimeout):
-		return nil, fmt.Errorf("homeconnect: response timeout for %s (msgID %d)", m.Resource, m.MsgID)
+		return nil, fmt.Errorf("%w for %s (msgID %d)", ErrResponseTimeout, m.Resource, m.MsgID)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

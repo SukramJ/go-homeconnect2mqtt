@@ -1,0 +1,68 @@
+name: Device support
+description: An appliance is not supported, or only partly — a feature is missing or wrong.
+labels: [device-support]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for appliances the bridge does not map well yet. What helps most is the
+        **device profile** from the bridge's web UI: Diagnostics → select the appliance →
+        "Create device profile" → "Open issue". It lists every feature the appliance offers,
+        its current value and what the bridge makes of it — the work list for the mapping.
+
+        A **learn recording** adds how the appliance behaves while you operate it: Diagnostics →
+        "Start recording", then operate the appliance or the Home Connect app and note each step
+        ("chose venting level 3") and what the bridge cannot see ("fan audibly faster"). Stop it
+        and paste its issue text below.
+
+        Both are recorded by the bridge itself, with passwords, keys, serial numbers and names
+        removed. They are raw data, not an analysis: please do not add AI-generated analyses or
+        proposed mappings; see
+        [AI_POLICY.md](https://github.com/SukramJ/go-homeconnect2mqtt/blob/main/AI_POLICY.md).
+  - type: input
+    id: model
+    validations:
+      required: true
+    attributes:
+      label: Appliance
+      placeholder: "e.g.: Bosch DWK87FN60 (cooker hood)"
+      description: Brand, model and type, as the Home Connect app or the type plate shows them.
+  - type: textarea
+    id: problem
+    validations:
+      required: true
+    attributes:
+      label: What is missing or wrong
+      description: >-
+        In your own words: which feature is missing, which value is wrong, what you expected.
+        If you know how the Home Connect app shows it, say so.
+  - type: input
+    id: version
+    validations:
+      required: true
+    attributes:
+      label: go-homeconnect2mqtt version
+      placeholder: 0.22.0
+  - type: textarea
+    id: report
+    validations:
+      required: true
+    attributes:
+      label: Diagnostic report
+      placeholder: Paste the device profile's issue text here.
+      description: >-
+        The device profile from Diagnostics → "Create device profile" → "Open issue" (the text is
+        copied for you) or "Copy issue text", pasted unchanged.
+  - type: textarea
+    id: recording
+    attributes:
+      label: Learn recording (optional)
+      placeholder: Paste the recording's issue text here.
+      description: >-
+        A learn recording while you operated the appliance, pasted unchanged. Note in it what you
+        did and what you observed.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional information
+      description: Screenshots of the Home Connect app, anything else that helps.
