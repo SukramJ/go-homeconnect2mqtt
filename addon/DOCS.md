@@ -191,6 +191,11 @@ recording go into the *Device support* form. Passwords and keys are never in
 a report; the public variant hashes the haId, serial numbers, addresses and
 names. The newest 20 reports per kind are kept in `/data/diagreports`.
 
+Over MQTT (maintenance on): publish an appliance's name to
+`<name>/maintenance/set/report` to cut its device profile, and watch the
+retained `<name>/maintenance/report` — the head of the newest report with
+its `code`, `responsibility` and `summary` — for a notification.
+
 ## Notes
 
 - On first start the add-on creates **`/share/homeconnect/`** — copy your profile
