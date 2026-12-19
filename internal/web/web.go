@@ -17,6 +17,7 @@ import (
 	"net/http"
 
 	"github.com/SukramJ/go-bridgeui"
+	"github.com/SukramJ/go-bridgeui/diagreport"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/config"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/state"
@@ -49,6 +50,11 @@ type Config struct {
 	Password string
 	// App is the daemon's configuration, shown sanitised under System.
 	App *config.Config
+	// Reports enables the diagnostics section; nil hides it.
+	Reports *diagreport.Store
+	// Onboarding adds the device profile and the learn recording to the
+	// diagnostics section; nil hides them.
+	Onboarding bridgeui.Onboarding
 }
 
 // layout is the Home Connect page: an appliance's state, its programs and
@@ -97,6 +103,10 @@ func New(cfg Config, store *state.Store, dispatch Dispatcher, version VersionInf
 		// docs/08-web-api.md: /api/health is a readiness probe.
 		HealthProbe: true,
 		Routes:      r.register,
+		// The diagnostics section: the reports, their downloads and the
+		// issue actions (go-bridgeui diagreport).
+		Reports:    cfg.Reports,
+		Onboarding: cfg.Onboarding,
 	}, a)
 }
 

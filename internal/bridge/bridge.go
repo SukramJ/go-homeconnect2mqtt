@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/SukramJ/go-bridgeui/diagreport"
+
 	"golang.org/x/sync/errgroup"
 
 	"sukramj.dev/go-hamqtt/publisher"
@@ -49,6 +51,10 @@ type Deps struct {
 	// Instance publishes `<name>/info` and the maintenance topics
 	// (mqtt-smarthome 2.0 §6, §7). Nil publishes neither.
 	Instance *publisher.Instance
+
+	// Reports records the diagnostic reports of the connections and the
+	// refused commands; nil records none.
+	Reports *diagreport.Store
 }
 
 // Bridge owns the per-device workers and the shared MQTT publish settings.
@@ -66,6 +72,7 @@ type Bridge struct {
 	// instance is `<name>/info` and the maintenance topics; nil disables
 	// both.
 	instance *publisher.Instance
+	reports  *diagreport.Store
 
 	// linked is each appliance's link state, keyed by haId, from which
 	// `<name>/connected` is derived. See [Bridge.setDeviceConnected].
@@ -153,6 +160,7 @@ func New(deps Deps) (*Bridge, error) {
 		plane:         deps.Plane,
 		layout:        inst,
 		instance:      deps.Instance,
+		reports:       deps.Reports,
 		linked:        map[string]bool{},
 		cmdRetries:    3,
 		cmdRetryDelay: time.Second,

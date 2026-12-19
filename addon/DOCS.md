@@ -179,6 +179,18 @@ through these topics. Give the add-on's MQTT user ACLs for `<mqtt_topic>/#`
 and the discovery prefix only, and switch `maintenance` off on a broker that
 cannot be secured.
 
+## Diagnostic reports
+
+The web UI's **Diagnostics** section lists a report for every start, every
+appliance connection that fails or drops, and every refused command — with
+the debug log of exactly that operation, whether or not `debug` is on, and a
+diagnosis with what to try. "Open issue" opens the bug form prefilled and
+copies the report; with it, the debug log and the topic dump are not needed.
+For an appliance with missing features, "Create device profile" and a learn
+recording go into the *Device support* form. Passwords and keys are never in
+a report; the public variant hashes the haId, serial numbers, addresses and
+names. The newest 20 reports per kind are kept in `/data/diagreports`.
+
 ## Notes
 
 - On first start the add-on creates **`/share/homeconnect/`** — copy your profile

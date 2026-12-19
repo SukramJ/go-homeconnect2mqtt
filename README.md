@@ -331,6 +331,44 @@ anything (`hass.curated_components_omitted`, with the count). Setting
 `HASS_DISCOVERY` back to `full` re-creates the entities; it does not bring
 their history back.
 
+## Diagnostic reports
+
+Every start, every appliance connection that fails or drops, and every
+refused or failed command leaves a **diagnostic report**: the steps with
+their typed errors, the appliance's answers at header level, and the debug
+log of exactly that operation — whatever the log level is set to. A fixed
+table of codes reads it into a diagnosis with who acts and what to try. The
+web UI lists the reports under **Diagnostics**; "Open issue" opens the
+issue form prefilled and copies the report for pasting. The public variant
+carries no password and no key, and hashes the haId, serial numbers,
+addresses and names.
+
+For an appliance that is missing features, **Create device profile** lists
+every feature the profile describes with its current value and what the
+bridge maps of it (curated, generic, skipped, unknown), and a **learn
+recording** captures every value the appliance reports while you operate it,
+with your notes. Both go into the *Device support* issue form.
+
+The newest 20 reports per kind are kept in `$HC2M_DATA_DIR/diagreports`
+(the add-on: `/data/diagreports`), else
+`$XDG_STATE_HOME/homeconnect2mqtt/diagreports` or
+`~/.local/state/homeconnect2mqtt/diagreports`; without a writable directory
+they stay in memory. In a container, mount a volume and set
+`HC2M_DATA_DIR`.
+
+| Code | Who acts | Meaning |
+| --- | --- | --- |
+| `device-unreachable` | network | the appliance's address did not answer |
+| `tls-psk-unsupported` | you | a TLS appliance on the CGo-free binary: use the add-on or `make build-tlspsk` |
+| `crypto-desync` | you | the encrypted stream failed its check: the keys do not match, re-download the profile |
+| `init-timeout` | appliance | connected, but no handshake in time (`HANDSHAKE_TIMEOUT`) |
+| `services-forbidden` | bridge | the appliance refused the service list (403): open an issue |
+| `device-closed`, `response-timeout`, `device-offline` | appliance / network | the connection ended or a request went unanswered; the bridge retries |
+| `profile-invalid`, `appliance-not-in-profile` | you | the profile or `devices.yaml` does not fit |
+| `write-window-closed`, `remote-control-off` | appliance / you | the appliance refused a change in its state (541) or remote control is off (537–539) |
+| `feature-not-writable`, `write-refused` | appliance | the feature is not writable now, or the appliance refused the value |
+| `config-invalid`, `mqtt-*`, `command-unroutable`, `internal` | — | shared by all bridges (go-bridgeui) |
+
 ## Building
 
 ```sh
