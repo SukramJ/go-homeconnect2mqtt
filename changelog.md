@@ -21,6 +21,11 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   are in no variant; the public one hashes haId, serials, addresses and
   names. Kept: the newest 20 per kind in `$HC2M_DATA_DIR/diagreports`
   (add-on `/data/diagreports`), else the XDG state directory.
+- **Reports over MQTT** (go-hamqtt v0.45.0, go-bridgeui v0.6.0):
+  `<name>/maintenance/set/report` with an appliance's name cuts its device
+  profile without the web UI, and `<name>/maintenance/report` carries the
+  retained head of the newest report (code, who acts, summary) for a Home
+  Assistant notification. Both follow `MQTT_MAINTENANCE`.
 - **Device profile and learn recording** for appliances with missing
   features: every feature of the profile with its value and what the bridge
   maps of it (curated by `mapping.yaml`, generic, skipped with the reason,
