@@ -65,6 +65,12 @@ func Bridge() diagreport.Bridge {
 		Build:      build,
 		Install:    Install(os.Getenv, fileExists),
 		Repository: Repository,
+		// The texts of the bug report form's installation options.
+		InstallOptions: map[string]string{
+			"addon":     "Home Assistant add-on",
+			"container": "Docker image (built from this repository)",
+			"binary":    "Binary (release archive)",
+		},
 	}
 }
 

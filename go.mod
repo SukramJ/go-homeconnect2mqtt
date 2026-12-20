@@ -3,7 +3,7 @@ module github.com/SukramJ/go-homeconnect2mqtt
 go 1.27.5
 
 require (
-	github.com/SukramJ/go-bridgeui v0.6.0
+	github.com/SukramJ/go-bridgeui v0.7.0
 	github.com/coder/websocket v1.8.16
 	golang.org/x/sync v0.25.0
 	gopkg.in/yaml.v3 v3.0.1

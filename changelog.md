@@ -7,6 +7,9 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ### Added
 
+- **"Open issue" prefills more** (go-bridgeui v0.7.0): besides the title
+  and the report, the issue form gets the bridge's version, the
+  installation (bug report) and the model (device support).
 - **Diagnostic reports** (go-bridgeui `diagreport`, concept
   `docs/concept-v1-diagnoseberichte.md` there). Every start, every appliance
   connection that fails or drops and every refused or failed `set` leaves a
