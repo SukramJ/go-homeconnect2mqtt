@@ -43,7 +43,7 @@ body:
       required: true
     attributes:
       label: go-homeconnect2mqtt-Version
-      placeholder: 0.23.0
+      placeholder: 0.24.0
   - type: textarea
     id: report
     validations:
