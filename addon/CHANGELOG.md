@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format loosely
 follows Keep a Changelog; versions track `internal/version/version.go`.
 
-## [Unreleased]
+## [0.24.0] - 2026-12-20
 
 ### Added
 
