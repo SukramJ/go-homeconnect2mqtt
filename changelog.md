@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format loosely
 follows Keep a Changelog; versions track `internal/version/version.go`.
 
-## [Unreleased]
+## [0.23.0] - 2026-12-20
 
 ### Added
 
@@ -40,9 +40,12 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ### Changed
 
-- `github.com/SukramJ/go-bridgeui` 0.4.1 -> 0.5.0.
+- `github.com/SukramJ/go-bridgeui` 0.4.1 -> 0.7.0.
+- `sukramj.dev/go-hamqtt` 0.44.0 -> 0.45.0.
 - The `config.key_removed` warning names the key as `option` instead of
   `key`, which the log redaction masked (#59).
+- Issue guard pinned to `SukramJ/.github` v1.1.0, which accepts the
+  diagnostic report instead of the two files.
 
 ### Fixed
 
