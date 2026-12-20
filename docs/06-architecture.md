@@ -270,9 +270,9 @@ Direct implementation of the `05-resilience.md` measures in code:
 - **Makefile targets:** `setup`, `build`, `test` (`-race`), `check` (vet+fmt+lint+test),
   `fmt` (gofumpt+goimports), `lint` (golangci-lint), `docker`, `release` (cross-compile
   linux/amd64+arm64, darwin/arm64).
-- **Dockerfile:** multi-stage, distroless `nonroot`, `CGO_ENABLED=0` (⚠️ exception if
-  TLS-PSK requires a cgo library — then a separate build target), `mapping.yaml`/profiles as
-  volume/asset.
+- **Dockerfile:** multi-stage, cgo + OpenSSL with `-tags tlspsk` (TLS-PSK needs it),
+  Alpine runtime as `nonroot` (uid 65532), `mapping.yaml`/profiles as volume/asset; published
+  for amd64 + arm64 by `docker-build-push.yml`.
 - **.golangci.yaml:** strict linter list (errcheck, errorlint,
   gosec, govet, revive, sloglint, staticcheck, …).
 - **CI:** lint + test matrix (Ubuntu/macOS/Windows) with race detector + build sanity.

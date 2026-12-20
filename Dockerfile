@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: MIT
-# Multi-stage build. CGO disabled -> static binary -> distroless runtime.
+# Multi-stage build: cgo + OpenSSL + -tags tlspsk, like the add-on image, so
+# the standalone image supports BOTH AES (ws://host:80) and TLS-PSK
+# (wss://host:443, older appliances) — see docs/01-protocol.md §4. The
+# runtime is Alpine (musl + the OpenSSL libraries the binary links), running
+# as uid 65532 like the distroless image it replaces.
 # Operator-editable assets (devices.yaml / mapping.yaml) live NEXT TO the
 # binary rather than being go:embed-ed, so they can be patched without a
 # rebuild.
@@ -7,20 +11,22 @@
 # ---------- Stage 1: build ----------
 FROM golang:1.27.5-alpine AS builder
 WORKDIR /src
+# TLS-PSK needs cgo + OpenSSL (Go's crypto/tls has no external-PSK ciphers).
+RUN apk add --no-cache build-base openssl-dev pkgconf
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
-ENV CGO_ENABLED=0
-RUN go build -trimpath \
+ENV CGO_ENABLED=1
+RUN go build -trimpath -tags tlspsk \
       -ldflags="-s -w \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.Version=${VERSION} \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.Commit=${COMMIT} \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.BuildDate=${BUILD_DATE}" \
       -o /out/homeconnect2mqtt ./cmd/homeconnect2mqtt && \
-    go build -trimpath \
+    go build -trimpath -tags tlspsk \
       -ldflags="-s -w \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.Version=${VERSION} \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.Commit=${COMMIT} \
@@ -28,7 +34,12 @@ RUN go build -trimpath \
       -o /out/hc-util ./cmd/hc-util
 
 # ---------- Stage 2: runtime ----------
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM alpine:3.25
+# OpenSSL runtime libs for the TLS-PSK transport; CA certificates for the
+# broker's TLS; the nonroot user (65532) of the former distroless image.
+RUN apk add --no-cache libssl3 libcrypto3 ca-certificates && \
+    addgroup -S -g 65532 nonroot && \
+    adduser -S -D -H -u 65532 -G nonroot -h /home/nonroot nonroot
 WORKDIR /app
 COPY --from=builder /out/homeconnect2mqtt /out/hc-util /app/
 COPY --from=builder /src/config-template.yaml /src/devices-template.yaml /src/mapping.yaml /app/

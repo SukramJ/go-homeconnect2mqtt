@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. The format loosely
 follows Keep a Changelog; versions track `internal/version/version.go`.
 
+## [Unreleased]
+
+### Added
+
+- **Standalone Docker image** for amd64 and arm64, published with each
+  release as `ghcr.io/sukramj/go-homeconnect2mqtt:<version>` and `:latest` (#88). It is
+  built with cgo + OpenSSL (`-tags tlspsk`) like the add-on, so TLS-PSK
+  appliances work in it too.
+
+### Changed
+
+- The root `Dockerfile` builds with cgo + OpenSSL and `-tags tlspsk` on an
+  Alpine runtime (uid 65532 as before) instead of a cgo-free binary on
+  distroless; `make docker` therefore also supports TLS-PSK.
+
 ## [0.23.0] - 2026-12-20
 
 ### Added
