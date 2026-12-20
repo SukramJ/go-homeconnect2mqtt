@@ -72,9 +72,10 @@ the add-on options and stay on your Home Assistant host.
 
 ## Docker (standalone)
 
-No standalone image is published; the image on ghcr.io is the Home Assistant
-add-on, which needs the Supervisor. Build the standalone image from the
-repository root instead:
+Each release publishes a standalone image for amd64 and arm64:
+`ghcr.io/sukramj/go-homeconnect2mqtt:<version>` and `:latest` (the `-addon-amd64` image next to
+it is the Home Assistant add-on, which needs the Supervisor). To build it
+yourself from the repository root:
 
 ```sh
 make docker      # tags go-homeconnect2mqtt:<version> and go-homeconnect2mqtt:latest
@@ -82,7 +83,8 @@ make docker      # tags go-homeconnect2mqtt:<version> and go-homeconnect2mqtt:la
 docker build -t go-homeconnect2mqtt .
 ```
 
-It is a distroless image running as `nonroot` (uid 65532) with both binaries
+It is an Alpine image built with cgo + OpenSSL (`-tags tlspsk`), so it speaks
+AES and TLS-PSK, running as `nonroot` (uid 65532) with both binaries
 and `mapping.yaml` in `/app`, and `/config` as the volume for your files.
 Relative paths in `devices.yaml` (`description: ./profiles/…`) are resolved
 from the working directory, so run with `-w /config` and keep the profiles
@@ -92,12 +94,12 @@ explicitly:
 ```sh
 # Parse the profile ZIP into /config/profiles (hc-util is in the same image).
 docker run --rm -v "$PWD:/config" -w /config --user "$(id -u):$(id -g)" \
-  --entrypoint /app/hc-util go-homeconnect2mqtt parse profile.zip --out ./profiles
+  --entrypoint /app/hc-util ghcr.io/sukramj/go-homeconnect2mqtt parse profile.zip --out ./profiles
 
 # Run the daemon.
 docker run -d --name homeconnect2mqtt --restart unless-stopped \
   -v "$PWD:/config" -w /config --user "$(id -u):$(id -g)" \
-  go-homeconnect2mqtt \
+  ghcr.io/sukramj/go-homeconnect2mqtt \
   --config /config/config.yaml --devices /config/devices.yaml --mapping /app/mapping.yaml
 ```
 
@@ -106,7 +108,7 @@ Or with Compose:
 ```yaml
 services:
   homeconnect2mqtt:
-    image: go-homeconnect2mqtt:latest
+    image: ghcr.io/sukramj/go-homeconnect2mqtt:latest
     restart: unless-stopped
     user: "1000:1000"             # owner of ./config on the host
     working_dir: /config
@@ -124,12 +126,11 @@ services:
 Notes:
 
 - **Appliance host:** set `host:` in `devices.yaml` to the appliance's IP
-  address. The distroless image has no mDNS resolver, so `.local` names
+  address. The image has no mDNS resolver, so `.local` names
   generally do not resolve inside the container.
-- **TLS-PSK appliances** (`connection_type: TLS`) are not supported by this
-  image: it is built without cgo, and such a device reports offline with a log
-  note. Build `addon/Dockerfile` instead (cgo + OpenSSL, `-tags tlspsk`), or
-  run `make build-tlspsk` outside a container.
+- **TLS-PSK appliances** (`connection_type: TLS`) work in this image, as in
+  the add-on (up to 0.23.0 `make docker` built without cgo, and such a device
+  stayed offline).
 - **Web UI:** it binds `127.0.0.1:8080` by default; inside a container set
   `WEB_BIND: "0.0.0.0:8080"` and publish the port. Set `WEB_USER` /
   `WEB_PASSWORD` when the port is reachable from your network.
@@ -366,7 +367,7 @@ they stay in memory. In a container, mount a volume and set
 | Code | Who acts | Meaning |
 | --- | --- | --- |
 | `device-unreachable` | network | the appliance's address did not answer |
-| `tls-psk-unsupported` | you | a TLS appliance on the CGo-free binary: use the add-on or `make build-tlspsk` |
+| `tls-psk-unsupported` | you | a TLS appliance on the CGo-free binary: use the add-on, the Docker image or `make build-tlspsk` |
 | `crypto-desync` | you | the encrypted stream failed its check: the keys do not match, re-download the profile |
 | `init-timeout` | appliance | connected, but no handshake in time (`HANDSHAKE_TIMEOUT`) |
 | `services-forbidden` | bridge | the appliance refused the service list (403): open an issue |
@@ -382,7 +383,7 @@ they stay in memory. In a container, mount a volume and set
 make build       # bin/homeconnect2mqtt + bin/hc-util
 make test        # race-enabled test suite
 make check       # the full PR gate (vet + fmt + lint + test)
-make docker      # distroless container image
+make docker      # container image (cgo + OpenSSL, AES and TLS-PSK)
 ```
 
 ## Documentation

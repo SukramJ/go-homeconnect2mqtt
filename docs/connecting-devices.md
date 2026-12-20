@@ -131,7 +131,7 @@ devices:
 
 > **AES vs. TLS:** newer appliances use **AES** on `ws://host:80`; older
 > appliances use **TLS-PSK** on `wss://host:443`. The Home Assistant add-on image
-> (amd64) supports both. For a standalone binary, AES works with the default
+> (amd64) and the Docker image (amd64, arm64) support both. For a standalone binary, AES works with the default
 > CGo-free build, while TLS-PSK needs the cgo build (`make build-tlspsk`, requires
 > OpenSSL); with the CGo-free build a TLS device simply reports `offline` (it
 > never blocks the other appliances).
@@ -163,12 +163,12 @@ Fix any `✗` (wrong/missing host, asleep appliance, wrong keys) before moving o
 homeconnect2mqtt --config ./config.yaml --devices ./devices.yaml
 ```
 
-Docker (build the image first with `make docker`; no standalone image is
-published — see [Docker (standalone)](../README.md#docker-standalone)):
+Docker (the published image; see
+[Docker (standalone)](../README.md#docker-standalone)):
 
 ```sh
 docker run --rm -v "$PWD:/config" -w /config --user "$(id -u):$(id -g)" \
-  go-homeconnect2mqtt \
+  ghcr.io/sukramj/go-homeconnect2mqtt \
   --config /config/config.yaml --devices /config/devices.yaml --mapping /app/mapping.yaml
 ```
 

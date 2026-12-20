@@ -1,0 +1,95 @@
+name: "Docker: Build and Push"
+#
+# Build a multi-arch container image with Buildx and push it to the
+# GitHub Container Registry (ghcr.io). Triggered on tag pushes (cutting
+# a release) and manually via workflow_dispatch (ad-hoc rebuilds). The
+# image is tagged :latest plus the bare semver (leading 'v' stripped).
+# A pull request that changes the Dockerfile or this workflow builds both
+# platforms without pushing. The build is cgo + OpenSSL (-tags tlspsk), so
+# arm64 compiles under QEMU and takes longer than amd64.
+# yamllint disable-line rule:truthy
+on:
+  push:
+    tags:
+      - '**'
+  pull_request:
+    paths:
+      - Dockerfile
+      - .github/workflows/docker-build-push.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to publish (e.g. 1.2.3). Defaults to the resolved git version."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/sukramj/go-homeconnect2mqtt
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  build_and_push:
+    if: github.repository_owner == 'SukramJ'
+    name: buildx multi-arch -> ghcr.io
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # Fetch full history so git-describe can resolve the version.
+          fetch-depth: 0
+
+      - name: Resolve version + build metadata
+        run: |
+          INPUT_TAG="${{ github.event.inputs.tag }}"
+          if [ -n "${INPUT_TAG}" ]; then
+            VERSION="${INPUT_TAG#v}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "Publishing ${IMAGE}:${VERSION} and ${IMAGE}:latest"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          push: ${{ github.event_name != 'pull_request' }}
+          provenance: false
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ env.COMMIT }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
