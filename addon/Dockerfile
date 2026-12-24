@@ -80,7 +80,7 @@ EXPOSE 8080
 # Add-on image labels (BUILD_ARCH / BUILD_VERSION are set by
 # .github/workflows/addon-image.yml; the defaults are for a build by hand).
 ARG BUILD_ARCH=amd64
-ARG BUILD_VERSION=0.24.0
+ARG BUILD_VERSION=0.25.0
 LABEL \
   io.hass.version="${BUILD_VERSION}" \
   io.hass.type="addon" \
