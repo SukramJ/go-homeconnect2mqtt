@@ -112,7 +112,7 @@ func TestResolveWriteFloatKeepsFraction(t *testing.T) {
 }
 
 func TestConvertBool(t *testing.T) {
-	cases := map[any]bool{true: true, "true": true, "TRUE": true, "false": false, float64(1): true, float64(0): false, 0: false}
+	cases := map[any]bool{true: true, "true": true, "TRUE": true, "false": false, "1": true, " 1 ": true, "0": false, "2.5": true, "0.0": false, "": false, "maybe": false, float64(1): true, float64(0): false, 0: false}
 	for in, want := range cases {
 		if got := convertBool(in); got != want {
 			t.Errorf("convertBool(%v) = %v, want %v", in, got, want)
@@ -132,5 +132,19 @@ func TestCastValue(t *testing.T) {
 	}
 	if v := castValue(profile.ProtocolBoolean, "TRUE"); v != true {
 		t.Errorf("bool cast = %v", v)
+	}
+}
+
+// TestResolveWriteBoolean: a text that is no boolean is refused instead of
+// being written as false.
+func TestResolveWriteBoolean(t *testing.T) {
+	e := newEntity(&profile.Entry{UID: 1, ProtocolType: profile.ProtocolBoolean})
+	for in, want := range map[any]bool{"1": true, "0": false, "true": true, true: true, 0: false} {
+		if got, err := e.resolveWriteValue(in); err != nil || got != want {
+			t.Errorf("resolveWriteValue(%v) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+	if got, err := e.resolveWriteValue("maybe"); err == nil {
+		t.Errorf("resolveWriteValue(maybe) = %v, want an error", got)
 	}
 }

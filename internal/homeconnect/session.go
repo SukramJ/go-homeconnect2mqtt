@@ -49,7 +49,7 @@ type Session struct {
 	serviceVersions map[string]int
 
 	pendingMu sync.Mutex
-	pending   map[int]chan *Message
+	pending   map[int]pendingRequest
 
 	cur *connState // guarded by mu
 
@@ -95,7 +95,7 @@ func NewSession(socket Socket, cfg SessionConfig) *Session {
 		cfg:             cfg,
 		logger:          cfg.Logger,
 		serviceVersions: map[string]int{},
-		pending:         map[int]chan *Message{},
+		pending:         map[int]pendingRequest{},
 	}
 }
 
@@ -192,11 +192,11 @@ func (s *Session) resetState() {
 	s.mu.Unlock()
 
 	s.pendingMu.Lock()
-	for id, ch := range s.pending {
-		close(ch)
+	for id, p := range s.pending {
+		close(p.ch)
 		delete(s.pending, id)
 	}
-	s.pending = map[int]chan *Message{}
+	s.pending = map[int]pendingRequest{}
 	s.pendingMu.Unlock()
 }
 
@@ -289,8 +289,8 @@ func (s *Session) heartbeatLoop(ctx context.Context, cs *connState, done chan<- 
 
 func (s *Session) dispatch(msg *Message, cs *connState) {
 	if msg.Action == ActionResponse {
-		if ch := s.takePending(msg.MsgID); ch != nil {
-			ch <- msg
+		if p, ok := s.takePending(msg.MsgID); ok {
+			p.deliver(msg)
 			return
 		}
 	}
@@ -309,21 +309,38 @@ func (s *Session) dispatch(msg *Message, cs *connState) {
 	}
 }
 
-func (s *Session) takePending(msgID int) chan *Message {
+func (s *Session) takePending(msgID int) (pendingRequest, bool) {
 	s.pendingMu.Lock()
 	defer s.pendingMu.Unlock()
-	ch, ok := s.pending[msgID]
+	p, ok := s.pending[msgID]
 	if ok {
 		delete(s.pending, msgID)
 	}
-	return ch
+	return p, ok
+}
+
+// pendingRequest is a request that waits for its answer.
+type pendingRequest struct {
+	ch chan *Message
+	// apply, when set, gets a successful answer on the receive loop: after
+	// every message that arrived before it and before every later one.
+	apply func(*Message)
+}
+
+// deliver hands the answer to apply and then to the waiting request, which
+// is released even when apply panics (safeDispatch recovers that).
+func (p pendingRequest) deliver(msg *Message) {
+	defer func() { p.ch <- msg }()
+	if p.apply != nil && codeError(msg) == nil {
+		p.apply(msg)
+	}
 }
 
 func (s *Session) failPending(err error) {
 	s.pendingMu.Lock()
 	defer s.pendingMu.Unlock()
-	for id, ch := range s.pending {
-		close(ch)
+	for id, p := range s.pending {
+		close(p.ch)
 		delete(s.pending, id)
 	}
 	_ = err
@@ -436,30 +453,22 @@ func (s *Session) handshake(ctx context.Context, cs *connState) error {
 	return nil
 }
 
-// PostConnectInit fetches the bulk description + mandatory values. A 500
-// is tolerated (docs/01 §6.3) and surfaced to the caller as nil so the
-// connection stays up. Returns the two response messages (either may be
-// nil on a tolerated error).
-func (s *Session) PostConnectInit(ctx context.Context) (descChanges, mandatory *Message, err error) {
-	descChanges, err = s.sendSync(ctx, &Message{Resource: "/ro/allDescriptionChanges", Action: ActionGet})
-	if err != nil {
-		if tolerableInit(err) {
-			s.logger.Warn("homeconnect.allDescriptionChanges", slog.String("err", err.Error()))
-			descChanges = nil
-		} else {
-			return nil, nil, err
+// PostConnectInit asks for the description changes and the mandatory values.
+// apply gets each answer on the receive loop, so a change the appliance
+// reports right after an answer is applied after it. A 500 is tolerated
+// (docs/01 §6.3): it is logged, and the connection stays up.
+func (s *Session) PostConnectInit(ctx context.Context, apply func(*Message)) error {
+	for _, resource := range []string{"/ro/allDescriptionChanges", "/ro/allMandatoryValues"} {
+		_, err := s.sendSyncApply(ctx, &Message{Resource: resource, Action: ActionGet}, apply)
+		if err == nil {
+			continue
 		}
-	}
-	mandatory, err = s.sendSync(ctx, &Message{Resource: "/ro/allMandatoryValues", Action: ActionGet})
-	if err != nil {
-		if tolerableInit(err) {
-			s.logger.Warn("homeconnect.allMandatoryValues", slog.String("err", err.Error()))
-			mandatory = nil
-		} else {
-			return descChanges, nil, err
+		if !tolerableInit(err) {
+			return err
 		}
+		s.logger.Warn("homeconnect."+strings.TrimPrefix(resource, "/ro/"), slog.String("err", err.Error()))
 	}
-	return descChanges, mandatory, nil
+	return nil
 }
 
 // tolerableInit reports whether a post-init error should be logged and
@@ -494,6 +503,13 @@ func (s *Session) send(ctx context.Context, m *Message) error {
 // sendSync sends a request and waits for the correlated RESPONSE, applying
 // the send timeout. A non-nil response code becomes a *CodeResponseError.
 func (s *Session) sendSync(ctx context.Context, m *Message) (resp *Message, err error) {
+	return s.sendSyncApply(ctx, m, nil)
+}
+
+// sendSyncApply is sendSync for an answer that carries values: apply gets it
+// on the receive loop, in the order of arrival, and has returned when
+// sendSyncApply does.
+func (s *Session) sendSyncApply(ctx context.Context, m *Message, apply func(*Message)) (resp *Message, err error) {
 	s.resolveDefaults(m, true)
 	if rec := diagreport.FromContext(ctx); rec != nil {
 		start := time.Now()
@@ -501,7 +517,7 @@ func (s *Session) sendSync(ctx context.Context, m *Message) (resp *Message, err 
 	}
 	ch := make(chan *Message, 1)
 	s.pendingMu.Lock()
-	s.pending[m.MsgID] = ch
+	s.pending[m.MsgID] = pendingRequest{ch: ch, apply: apply}
 	s.pendingMu.Unlock()
 	defer func() {
 		s.pendingMu.Lock()

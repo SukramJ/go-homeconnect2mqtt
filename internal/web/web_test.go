@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -111,6 +112,7 @@ func TestSetDispatch(t *testing.T) {
 		{"device", bridge.ErrDeviceNotFound, 404, "device_not_found"},
 		{"feature", bridge.ErrFeatureNotFound, 404, "feature_not_found"},
 		{"notwritable", bridge.ErrNotWritable, 403, "not_writable"},
+		{"value", fmt.Errorf("%w: not a number", bridge.ErrUnroutable), 400, "bad_request"},
 		{"window", &homeconnect.CodeResponseError{Code: 541}, 409, "write_window_closed"},
 		{"deverr", &homeconnect.CodeResponseError{Code: 400}, 502, "device_error"},
 	}

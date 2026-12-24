@@ -248,57 +248,112 @@ func (b *Bridge) reject(ctx context.Context, d *Device, req setRequest, msg stri
 	b.logger.LogAttrs(ctx, slog.LevelWarn, msg, all...)
 }
 
-// handleSet resolves an incoming `set` to a feature and applies it,
-// choosing the device-specific program-start path where applicable (FK-4)
-// and gating writes on the dynamic access window (FK-5).
-func (b *Bridge) handleSet(parent context.Context, d *Device, req setRequest) {
+// rejection is a request that was not carried out: the typed cause, the
+// event it is logged as, and the attributes of that line.
+type rejection struct {
+	event string
+	cause error
+	attrs []slog.Attr
+}
+
+func (r *rejection) Error() string { return r.cause.Error() }
+func (r *rejection) Unwrap() error { return r.cause }
+
+func refuse(event string, cause error, attrs ...slog.Attr) error {
+	return &rejection{event: event, cause: cause, attrs: attrs}
+}
+
+// handleSet carries out an incoming `set` and logs one that failed.
+func (b *Bridge) handleSet(ctx context.Context, d *Device, req setRequest) {
 	rel, ok := d.topics.Relative(req.topic)
 	if !ok {
 		return // not a command topic of this device
 	}
-
-	if b.handleProgramControl(parent, d, rel, req) {
-		return // a synthetic start/stop control, not a feature write
-	}
-
-	entity, ok := b.resolveEntity(d, rel)
-	if !ok {
-		b.reject(parent, d, req, "bridge.command_unknown_feature", fmt.Errorf("%w: %s", ErrFeatureNotFound, rel))
+	err := b.carryOut(ctx, d, rel, req.value)
+	if err == nil {
 		return
 	}
+	if r, ok := errors.AsType[*rejection](err); ok {
+		b.reject(ctx, d, req, r.event, r.cause, r.attrs...)
+		return
+	}
+	b.reject(ctx, d, req, "bridge.command_failed", err, slog.String("err", err.Error()))
+}
 
-	ctx, cancel := context.WithTimeout(parent, b.cfg.SendTimeoutDuration()+b.cmdRetryDelay*time.Duration(b.cmdRetries+1))
+// carryOut runs the request for the relative topic path rel: a synthetic
+// start/stop control, or a write to a feature.
+func (b *Bridge) carryOut(ctx context.Context, d *Device, rel string, v publisher.SetValue) error {
+	// The relative paths the discovery layer advertises as the two
+	// synthetic buttons' command_topic. Both sides read layout.ControlPath,
+	// so a press can never land on a path nothing handles. A control is an
+	// action item: any non-empty payload fires it, and the router has already
+	// dropped an empty one.
+	switch rel {
+	case layout.ControlPath(layout.ControlStartProgram):
+		ctx, cancel := b.commandContext(ctx)
+		defer cancel()
+		return b.startSelectedProgram(ctx, d)
+	case layout.ControlPath(layout.ControlStopProgram):
+		ctx, cancel := b.commandContext(ctx)
+		defer cancel()
+		return b.stopProgram(ctx, d)
+	}
+	entity, ok := b.resolveEntity(d, rel)
+	if !ok {
+		return refuse("bridge.command_unknown_feature", fmt.Errorf("%w: %s", ErrFeatureNotFound, rel))
+	}
+	return b.apply(ctx, d, entity, v)
+}
+
+// commandContext bounds one request, the waiting for a closed write window
+// included.
+func (b *Bridge) commandContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, b.cfg.SendTimeoutDuration()+b.cmdRetryDelay*time.Duration(b.cmdRetries+1))
+}
+
+// apply gives a feature a value, wherever the request came from (MQTT or the
+// web). It takes the device-specific path for a program (FK-4) and gates a
+// write on the dynamic access window (FK-5).
+func (b *Bridge) apply(ctx context.Context, d *Device, e *homeconnect.Entity, v publisher.SetValue) error {
+	ctx, cancel := b.commandContext(ctx)
 	defer cancel()
 
-	if isProgramKind(entity.Desc.Kind) || entity.Desc.Kind == profile.KindProgram {
-		if req.value.Structured() {
-			b.reject(ctx, d, req, "bridge.command_rejected", fmt.Errorf("%w: a program takes a plain value", ErrUnroutable), slog.String("reason", "a program takes a plain value"))
-			return
-		}
+	if (isProgramKind(e.Desc.Kind) || e.Desc.Kind == profile.KindProgram) && v.Structured() {
+		return refuse("bridge.command_rejected", fmt.Errorf("%w: a program takes a plain value", ErrUnroutable),
+			slog.String("reason", "a program takes a plain value"))
 	}
-	value := req.value.Text
-	switch entity.Desc.Kind {
+	switch e.Desc.Kind {
 	case profile.KindProgram:
-		b.startProgram(ctx, d, req, entity.UID(), value)
+		if isStopValue(v.Text) { // a program feature may be toggled with an explicit stop
+			return b.stopProgram(ctx, d)
+		}
+		return b.startProgram(ctx, d, e.UID())
 	case profile.KindSelectedProgram:
-		b.selectNamedProgram(ctx, d, req, value)
-	case profile.KindActiveProgram:
-		if isStopValue(value) {
-			b.runProgramCall(ctx, d, req, "stop", func() error { _, err := d.app.StopActiveProgram(ctx); return err })
-			return
-		}
-		b.startNamedProgram(ctx, d, req, value)
-	default:
-		v, err := b.writeValue(entity, req.value)
+		uid, err := b.namedProgram(d, v.Text)
 		if err != nil {
-			b.reject(ctx, d, req, "bridge.command_rejected", fmt.Errorf("%w: %w", ErrUnroutable, err), slog.String("err", err.Error()))
-			return
+			return err
 		}
-		b.writeWithWindow(ctx, d, req, entity, v)
+		_, err = d.app.SelectProgram(ctx, uid, nil)
+		return programCallError("select", err)
+	case profile.KindActiveProgram:
+		if isStopValue(v.Text) {
+			return b.stopProgram(ctx, d)
+		}
+		uid, err := b.namedProgram(d, v.Text)
+		if err != nil {
+			return err
+		}
+		return b.startProgram(ctx, d, uid)
+	default:
+		value, err := b.writeValue(e, v)
+		if err != nil {
+			return refuse("bridge.command_rejected", fmt.Errorf("%w: %w", ErrUnroutable, err), slog.String("err", err.Error()))
+		}
+		return b.writeWithWindow(ctx, d, e, value)
 	}
 }
 
-// writeValue converts a normalised `set` into the value written to the
+// writeValue converts a normalised value into the value written to the
 // appliance, per mqtt-smarthome 2.0 §5.3:
 //
 //   - an enum by token, case-insensitively, or by a label in the configured
@@ -362,105 +417,81 @@ func (b *Bridge) resolveEntity(d *Device, rel string) (*homeconnect.Entity, bool
 
 // writeWithWindow writes a value, retrying within the dynamic access
 // window: a not-yet-writable feature or a 541 ProcessStateNotCompliant is
-// retried a bounded number of times (FK-5).
-func (b *Bridge) writeWithWindow(ctx context.Context, d *Device, req setRequest, e *homeconnect.Entity, value any) {
+// retried a bounded number of times (FK-5). The error is that of the last
+// attempt, also when ctx ends the waiting.
+func (b *Bridge) writeWithWindow(ctx context.Context, d *Device, e *homeconnect.Entity, value any) error {
 	for attempt := 0; ; attempt++ {
+		var failed error
 		if e.Writable() {
 			err := d.app.WriteValue(ctx, e.UID(), value)
 			if err == nil {
-				return
+				return nil
 			}
-			if !isWriteWindowError(err) || attempt >= b.cmdRetries {
-				b.reject(ctx, d, req, "bridge.write_failed", err,
-					slog.Int("uid", e.UID()), slog.String("err", err.Error()))
-				return
+			if errors.Is(err, homeconnect.ErrInvalidValue) {
+				err = fmt.Errorf("%w: %w", ErrUnroutable, err)
 			}
-		} else if attempt >= b.cmdRetries {
-			b.reject(ctx, d, req, "bridge.write_not_writable", fmt.Errorf("%w: %s (access %s)", ErrNotWritable, e.Name(), e.Access()),
+			failed = refuse("bridge.write_failed", err, slog.Int("uid", e.UID()), slog.String("err", err.Error()))
+			if !isWriteWindowError(err) {
+				return failed
+			}
+		} else {
+			failed = refuse("bridge.write_not_writable", fmt.Errorf("%w: %s (access %s)", ErrNotWritable, e.Name(), e.Access()),
 				slog.Int("uid", e.UID()), slog.String("access", e.Access()))
-			return
+		}
+		if attempt >= b.cmdRetries {
+			return failed
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return failed
 		case <-time.After(b.cmdRetryDelay):
 		}
 	}
 }
 
-// handleProgramControl runs a synthetic start/stop control, reporting whether
-// rel was one (so the caller skips the feature-write path). A control is an
-// action item: any non-empty payload fires it, and the router has already
-// dropped an empty one.
-func (b *Bridge) handleProgramControl(parent context.Context, d *Device, rel string, req setRequest) bool {
-	// The relative paths the discovery layer advertises as the two
-	// synthetic buttons' command_topic. Both sides read layout.ControlPath,
-	// so a press can never land on a path nothing handles.
-	start, stop := layout.ControlPath(layout.ControlStartProgram), layout.ControlPath(layout.ControlStopProgram)
-	if rel != start && rel != stop {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(parent, b.cfg.SendTimeoutDuration()+b.cmdRetryDelay*time.Duration(b.cmdRetries+1))
-	defer cancel()
-	switch rel {
-	case start:
-		b.startSelectedProgram(ctx, d, req)
-	case stop:
-		b.runProgramCall(ctx, d, req, "stop", func() error { _, err := d.app.StopActiveProgram(ctx); return err })
-	}
-	return true
-}
-
 // startSelectedProgram starts the program currently chosen in the
 // selected-program select, on the path startStrategy picks for the device.
-func (b *Bridge) startSelectedProgram(ctx context.Context, d *Device, req setRequest) {
+func (b *Bridge) startSelectedProgram(ctx context.Context, d *Device) error {
 	sp, ok := d.app.EntityByName("BSH.Common.Root.SelectedProgram")
 	if !ok {
-		b.reject(ctx, d, req, "bridge.no_selected_program", fmt.Errorf("%w: the appliance has no selected-program feature", ErrNoProgram))
-		return
+		return refuse("bridge.no_selected_program", fmt.Errorf("%w: the appliance has no selected-program feature", ErrNoProgram))
 	}
 	sel, ok := sp.Value().(string)
 	if !ok || sel == "" {
-		b.reject(ctx, d, req, "bridge.no_program_selected", fmt.Errorf("%w: no program is selected", ErrNoProgram))
-		return
+		return refuse("bridge.no_program_selected", fmt.Errorf("%w: no program is selected", ErrNoProgram))
 	}
-	uid, ok := b.resolveProgramUID(d, sel)
-	if !ok {
-		b.reject(ctx, d, req, "bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, sel), slog.String("program", sel))
-		return
-	}
-	b.startProgram(ctx, d, req, uid, sel)
-}
-
-func (b *Bridge) startProgram(ctx context.Context, d *Device, req setRequest, programUID int, value string) {
-	// A program feature may be toggled with an explicit stop.
-	if isStopValue(value) {
-		b.runProgramCall(ctx, d, req, "stop", func() error { _, err := d.app.StopActiveProgram(ctx); return err })
-		return
-	}
-	strategy := b.startStrategy(d)
-	b.runProgramCall(ctx, d, req, "start", func() error {
-		_, err := d.app.StartProgram(ctx, programUID, nil, strategy)
+	uid, err := b.namedProgram(d, sel)
+	if err != nil {
 		return err
-	})
+	}
+	return b.startProgram(ctx, d, uid)
 }
 
-func (b *Bridge) startNamedProgram(ctx context.Context, d *Device, req setRequest, name string) {
-	uid, ok := b.resolveProgramUID(d, name)
-	if !ok {
-		b.reject(ctx, d, req, "bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, name), slog.String("program", name))
-		return
-	}
-	b.startProgram(ctx, d, req, uid, name)
+func (b *Bridge) startProgram(ctx context.Context, d *Device, programUID int) error {
+	_, err := d.app.StartProgram(ctx, programUID, nil, b.startStrategy(d))
+	return programCallError("start", err)
 }
 
-func (b *Bridge) selectNamedProgram(ctx context.Context, d *Device, req setRequest, name string) {
+func (b *Bridge) stopProgram(ctx context.Context, d *Device) error {
+	_, err := d.app.StopActiveProgram(ctx)
+	return programCallError("stop", err)
+}
+
+// programCallError is the rejection for a failed program call, nil for nil.
+func programCallError(action string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return refuse("bridge.program_call_failed", err, slog.String("action", action), slog.String("err", err.Error()))
+}
+
+// namedProgram is resolveProgramUID with the rejection for an unknown name.
+func (b *Bridge) namedProgram(d *Device, name string) (int, error) {
 	uid, ok := b.resolveProgramUID(d, name)
 	if !ok {
-		b.reject(ctx, d, req, "bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, name), slog.String("program", name))
-		return
+		return 0, refuse("bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, name), slog.String("program", name))
 	}
-	b.runProgramCall(ctx, d, req, "select", func() error { _, err := d.app.SelectProgram(ctx, uid, nil); return err })
+	return uid, nil
 }
 
 // resolveProgramUID maps a program reference to a uid: the full feature name, a
@@ -515,14 +546,6 @@ func (b *Bridge) startStrategy(d *Device) homeconnect.ProgramStartStrategy {
 		return homeconnect.StartCommand
 	}
 	return homeconnect.StartStandard
-}
-
-// runProgramCall runs a program control call and logs a device error.
-func (b *Bridge) runProgramCall(ctx context.Context, d *Device, req setRequest, action string, fn func() error) {
-	if err := fn(); err != nil {
-		b.reject(ctx, d, req, "bridge.program_call_failed", err,
-			slog.String("action", action), slog.String("err", err.Error()))
-	}
 }
 
 func isStopValue(v string) bool {

@@ -28,8 +28,13 @@ func (f *fakeSession) Connect(context.Context) error {
 	return f.connectErr
 }
 
-func (f *fakeSession) PostConnectInit(context.Context) (descChanges, mandatory *Message, err error) {
-	return f.descResp, f.mandResp, f.postErr
+func (f *fakeSession) PostConnectInit(_ context.Context, apply func(*Message)) error {
+	for _, m := range []*Message{f.descResp, f.mandResp} {
+		if m != nil {
+			apply(m)
+		}
+	}
+	return f.postErr
 }
 func (f *fakeSession) Close() error                  { return nil }
 func (f *fakeSession) Disconnected() <-chan struct{} { return make(chan struct{}) }

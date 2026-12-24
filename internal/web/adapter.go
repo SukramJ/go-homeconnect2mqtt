@@ -213,6 +213,8 @@ func (a *adapter) Write(ctx context.Context, device, key, value string) error {
 	switch {
 	case errors.Is(err, bridge.ErrDeviceNotFound):
 		return fmt.Errorf("%w: %w", bridgeui.ErrUnknownDevice, err)
+	case errors.Is(err, bridge.ErrUnroutable):
+		return fmt.Errorf("%w: %w", bridgeui.ErrInvalidValue, err)
 	case errors.Is(err, bridge.ErrFeatureNotFound), errors.Is(err, bridge.ErrNotWritable):
 		return fmt.Errorf("%w: %w", bridgeui.ErrNotWritable, err)
 	}

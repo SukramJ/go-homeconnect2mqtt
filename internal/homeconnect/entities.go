@@ -4,6 +4,7 @@
 package homeconnect
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -193,9 +194,13 @@ func (e *Entity) update(item map[string]any) {
 	}
 }
 
+// ErrInvalidValue is returned for a write whose value does not fit the feature.
+var ErrInvalidValue = errors.New("homeconnect: invalid value")
+
 // resolveWriteValue maps a user-supplied value to the raw value to send.
 // Enum names are resolved case-insensitively; floats with an integer step
-// are written as integers (docs/05-resilience.md FK-6).
+// are written as integers (docs/05-resilience.md FK-6). What does not fit the
+// feature is an [ErrInvalidValue].
 func (e *Entity) resolveWriteValue(v any) (any, error) {
 	if e.Desc.IsEnum() {
 		if s, ok := v.(string); ok {
@@ -206,22 +211,26 @@ func (e *Entity) resolveWriteValue(v any) (any, error) {
 			if iv, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
 				return iv, nil
 			}
-			return nil, fmt.Errorf("homeconnect: %q is not a valid enum value", s)
+			return nil, fmt.Errorf("%w: %q is not a valid enum value", ErrInvalidValue, s)
 		}
 	}
 	switch e.Desc.ProtocolType {
 	case profile.ProtocolBoolean:
-		return convertBool(v), nil
+		b, ok := asBool(v)
+		if !ok {
+			return nil, fmt.Errorf("%w: %v is not a boolean", ErrInvalidValue, v)
+		}
+		return b, nil
 	case profile.ProtocolInteger:
 		iv, ok := asInt(v)
 		if !ok {
-			return nil, fmt.Errorf("homeconnect: value %v is not an integer", v)
+			return nil, fmt.Errorf("%w: %v is not an integer", ErrInvalidValue, v)
 		}
 		return iv, nil
 	case profile.ProtocolFloat:
 		f, ok := asFloat(v)
 		if !ok {
-			return nil, fmt.Errorf("homeconnect: value %v is not a number", v)
+			return nil, fmt.Errorf("%w: %v is not a number", ErrInvalidValue, v)
 		}
 		// Float setting with integer step expects an int on the wire (docs/05-resilience.md FK-6).
 		if e.hasStep && e.stepSize == 1 && f == float64(int64(f)) {
@@ -260,21 +269,37 @@ func castValue(pt profile.ProtocolType, v any) any {
 	}
 }
 
-// convertBool accepts bools, case-insensitive "true"/"false" and numbers.
+// convertBool is asBool for a value from the wire; what is no boolean is
+// false.
 func convertBool(v any) bool {
+	b, _ := asBool(v)
+	return b
+}
+
+// asBool reads a flag, a number (other than zero is true), or either of them
+// as text.
+func asBool(v any) (b, ok bool) {
 	switch n := v.(type) {
 	case bool:
-		return n
+		return n, true
 	case string:
-		return strings.EqualFold(strings.TrimSpace(n), "true")
+		n = strings.TrimSpace(n)
+		switch {
+		case strings.EqualFold(n, "true"):
+			return true, true
+		case strings.EqualFold(n, "false"):
+			return false, true
+		}
+		f, err := strconv.ParseFloat(n, 64)
+		return err == nil && f != 0, err == nil
 	case float64:
-		return n != 0
+		return n != 0, true
 	case int:
-		return n != 0
+		return n != 0, true
 	case int64:
-		return n != 0
+		return n != 0, true
 	default:
-		return false
+		return false, false
 	}
 }
 

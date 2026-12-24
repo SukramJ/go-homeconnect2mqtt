@@ -185,7 +185,7 @@ func New(deps Deps) (*Bridge, error) {
 		b.devices = append(b.devices, dev)
 		if b.state != nil {
 			info := dev.app.Info()
-			b.state.RegisterDevice(dev.name, dev.haID, info.Brand, info.Type, "", map[string]any{
+			b.state.RegisterDevice(dev.name, dev.haID, info.Brand, info.Type, dev.vib, map[string]any{
 				"brand": info.Brand, "type": info.Type, "model": info.Model, "version": info.Version,
 			})
 		}

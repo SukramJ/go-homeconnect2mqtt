@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -54,6 +55,7 @@ const (
 type Device struct {
 	name     string
 	haID     string
+	vib      string // the model code, empty when the description has none
 	host     string
 	connType string
 	app      *homeconnect.Appliance
@@ -146,6 +148,7 @@ func buildDevice(b *Bridge, spec DeviceSpec) (*Device, error) {
 	dev := &Device{
 		name:     dc.Name,
 		haID:     haID,
+		vib:      spec.Description.Vib,
 		host:     host,
 		connType: string(dc.ConnectionType),
 		app:      app,
@@ -331,14 +334,17 @@ func (b *Bridge) featureView(d *Device, e *homeconnect.Entity) state.Feature {
 		Writable:     e.Writable(),
 	}
 	if e.Desc.IsEnum() {
-		for _, name := range e.Desc.Enumeration {
-			f.Options = append(f.Options, name)
+		for _, v := range slices.Sorted(maps.Keys(e.Desc.Enumeration)) {
+			f.Options = append(f.Options, e.Desc.Enumeration[v])
 		}
 	}
 	if platform, name, unit, ok := hass.Describe(e); ok {
 		f.Platform, f.Name = platform, name
 		if unit != "" {
 			f.Unit = &unit
+		}
+		if dc := b.hass.DeviceClass(e); dc != "" {
+			f.DeviceClass = &dc
 		}
 	}
 	bd := e.Bounds()

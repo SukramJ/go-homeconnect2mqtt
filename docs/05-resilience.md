@@ -85,10 +85,10 @@ and `read` about every 30 seconds, and refuses writes with 541 in between
 (HA no. 384).
 
 **Done:** `access` and `available` follow the updates of
-`/ro/descriptionChange`. A write over MQTT to a feature that is not writable, or
-one answered with 541, is tried again up to three times, one second apart, and
-then logged. A window that stays closed for longer is not waited for. The device
-API does not repeat a write.
+`/ro/descriptionChange`. A write to a feature that is not writable, or one
+answered with 541, is tried again up to three times, one second apart; then it is
+logged (MQTT) or answered with the error (web API). A window that stays closed
+for longer is not waited for.
 
 ### FK-6 — Values and types
 

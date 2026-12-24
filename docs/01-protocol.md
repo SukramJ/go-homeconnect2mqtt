@@ -193,7 +193,8 @@ use.
 ### 6.3 The first values
 
 After the exchange the session asks for `/ro/allDescriptionChanges` and
-`/ro/allMandatoryValues`; the answers have the form of an update (§7). Some
+`/ro/allMandatoryValues`; the answers have the form of an update (§7) and are
+applied in the order of arrival, like one. Some
 appliances answer one of them with 500 (reports: `05-resilience.md` FK-2). A
 code from 500 up leaves the connection open, and the values then arrive only
 as they change.

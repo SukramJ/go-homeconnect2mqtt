@@ -60,3 +60,34 @@ func (d *Discovery) Coverage(device string, e *homeconnect.Entity) Coverage {
 	c.ObjectID, _ = payload["object_id"].(string)
 	return c
 }
+
+// DeviceClass is the device class e has in Home Assistant, the catalogue's
+// overrides included, and empty when it has none. Unlike Coverage it builds
+// no payload and logs nothing, so it suits a call per value. A nil d answers
+// without the catalogue.
+func (d *Discovery) DeviceClass(e *homeconnect.Entity) string {
+	platform, ok := classify(e)
+	if !ok {
+		return ""
+	}
+	dc, unit := deviceClassAndUnit(e)
+	sc := stateClassFor(e, platform)
+	if d != nil && d.enrich != nil && e.Name() != "" {
+		if v, ok := d.enrich.DeviceClass(e.Name()); ok && deviceClassAllowed(platform, v) {
+			dc = v
+		}
+		if v, ok := d.enrich.Unit(e.Name()); ok {
+			unit = v
+		}
+		if v, ok := d.enrich.StateClass(e.Name()); ok {
+			sc = v
+		}
+	}
+	p := map[string]any{"device_class": dc, "unit_of_measurement": unit, "state_class": sc}
+	if e.Desc.IsEnum() && platform == platformSensor {
+		p["options"] = enumOptions(e)
+	}
+	sanitizeForPlatform(p, platform)
+	dc, _ = p["device_class"].(string)
+	return dc
+}

@@ -5,6 +5,7 @@ package bridge
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,5 +94,52 @@ func TestWatchFeedsChanges(t *testing.T) {
 	dev.diag.mu.Unlock()
 	if n != 0 {
 		t.Errorf("%d watchers left", n)
+	}
+}
+
+// TestWatchWhileTheApplianceReconnects: a recording that runs when the
+// connection is made again sees the initial values and the changes that
+// arrive with them.
+func TestWatchWhileTheApplianceReconnects(t *testing.T) {
+	const changes = 60
+	b := testBridge()
+	st, _ := memReports(t)
+	b.reports = st
+	sock := newFakeSocket()
+	sock.initial = []map[string]any{{"uid": 0x0340, "value": false}, {"uid": 0x0702, "value": 0x0620}}
+	sock.afterInitial = func() {
+		for i := range changes {
+			sock.enqueue(&homeconnect.Message{
+				SID: 1, MsgID: 200 + i, Resource: "/ro/values", Action: homeconnect.ActionNotify,
+				Data: []map[string]any{{"uid": 0x0340, "value": i%2 == 0}},
+			})
+		}
+	}
+	sess := homeconnect.NewSession(sock, homeconnect.SessionConfig{SendTimeout: time.Second, HandshakeTimeout: time.Second})
+	dev := &Device{name: "d", haID: haIDFor("d"), app: homeconnect.NewAppliance(sess, commandDescription(t, "Dishwasher"), nil)}
+	b.devices = []*Device{dev}
+
+	var updates atomic.Int32
+	dev.app.OnUpdate(func(e *homeconnect.Entity) {
+		dev.diag.notify(e)
+		updates.Add(1)
+	})
+	id, err := st.StartRecording(t.Context(), diagreport.Begin{Subject: "d"}, time.Minute, func(ctx context.Context, rec *diagreport.Recorder) ([]diagreport.Attr, time.Duration, func(), error) {
+		return b.Onboarding().Watch(ctx, "d", rec)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dev.app.Connect(t.Context()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(func() { _ = dev.app.Close() })
+	for deadline := time.Now().Add(5 * time.Second); updates.Load() < changes+2; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d updates, want %d", updates.Load(), changes+2)
+		}
+	}
+	if _, err := st.StopRecording(id, "user"); err != nil {
+		t.Fatal(err)
 	}
 }

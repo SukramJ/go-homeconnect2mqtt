@@ -35,7 +35,7 @@ type Appliance struct {
 type sessionAPI interface {
 	OnNotify(func(*Message))
 	Connect(ctx context.Context) error
-	PostConnectInit(ctx context.Context) (descChanges, mandatory *Message, err error)
+	PostConnectInit(ctx context.Context, apply func(*Message)) error
 	Close() error
 	Disconnected() <-chan struct{}
 	WriteValues(ctx context.Context, data []map[string]any) (*Message, error)
@@ -129,19 +129,15 @@ func (a *Appliance) Info() profile.DeviceInfo { return a.desc.Info }
 
 // Connect registers the NOTIFY handler, runs the session handshake and
 // applies the bulk post-init values. A tolerated 500 leaves entities
-// un-synced but the connection up (FK-2).
+// un-synced but the connection up (FK-2). The session applies them where it
+// applies a NOTIFY, so updates come one at a time and in the order of
+// arrival.
 func (a *Appliance) Connect(ctx context.Context) error {
 	a.session.OnNotify(a.handleNotify)
 	if err := a.session.Connect(ctx); err != nil {
 		return err
 	}
-	descChanges, mandatory, err := a.session.PostConnectInit(ctx)
-	if err != nil {
-		return err
-	}
-	a.applyMessage(descChanges)
-	a.applyMessage(mandatory)
-	return nil
+	return a.session.PostConnectInit(ctx, a.applyMessage)
 }
 
 // Close tears down the underlying session.
@@ -153,7 +149,7 @@ func (a *Appliance) Disconnected() <-chan struct{} { return a.session.Disconnect
 
 // ApplyValues applies a batch of update items directly (used for replay,
 // diagnostics and tests). Each item is routed to its entity exactly like a
-// NOTIFY would be.
+// NOTIFY would be, but on the calling goroutine: not for use while connected.
 func (a *Appliance) ApplyValues(items []map[string]any) {
 	for _, item := range items {
 		a.applyItem(item)
