@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
+#
 # go-homeconnect2mqtt — daemon configuration template.
 # Copy to config.yaml and adjust. Every key can also be overridden via an
 # environment variable with the HC2M_ prefix (e.g. HC2M_MQTT_SERVER=...).

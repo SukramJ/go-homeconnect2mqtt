@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package haplane is this daemon's go-hamqtt publish runtime: the
 // discovery, state and availability planes expressed as

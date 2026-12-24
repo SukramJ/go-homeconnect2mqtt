@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package profile imports a Home Connect profile (the DeviceDescription
 // and FeatureMapping XML plus the per-device JSON index produced by the

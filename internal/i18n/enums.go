@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package i18n localizes Home Connect enum member values for Home Assistant
 // dropdowns. Because an MQTT-discovery entity cannot use HA's native enum

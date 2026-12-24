@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package homeconnect implements the local Home Connect WebSocket
 // protocol: AES app-layer crypto and TLS-PSK transports, the message

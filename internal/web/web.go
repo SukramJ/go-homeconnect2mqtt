@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package web is the optional, opt-in diagnostics UI. The dashboard —
 // server, hardening, SSE stream and single-page app — is go-bridgeui, the

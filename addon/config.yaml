@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (C) 2026 SukramJ
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 #
 # Home Assistant add-on manifest. The Supervisor reads this file to discover,
 # install and configure the add-on. The pre-built images are pushed per arch by

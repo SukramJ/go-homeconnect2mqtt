@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package hass generates Home Assistant MQTT discovery payloads from the
 // appliance entity model. It maps every feature to a platform via a

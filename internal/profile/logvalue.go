@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // slog.LogValuer implementations for the secret-bearing profile types.
 // Logging one of these structs (e.g. slog.Any("device", cfg)) is safe by

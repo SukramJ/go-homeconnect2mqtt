@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Command homeconnect2mqtt is the daemon entry point: it bridges local
 // Home Connect appliances to MQTT. This file owns flag parsing, logging

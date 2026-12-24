@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package pincatalog builds the fixed appliance catalogue the discovery and
 // topic pins (ADR 0070 phase 7, notes/adr0070-phase7-measurement.md) are

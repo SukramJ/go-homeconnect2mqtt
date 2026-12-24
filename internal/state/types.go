@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package state is the optional in-memory cache behind the diagnostics web
 // UI (docs/08-web-api.md). It is only instantiated when WEB_ENABLE is set,

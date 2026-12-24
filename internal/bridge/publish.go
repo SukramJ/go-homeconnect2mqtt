@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package bridge orchestrates the Home Connect <-> MQTT mirror: one
 // isolated worker per appliance connects, mirrors every feature to MQTT

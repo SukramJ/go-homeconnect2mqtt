@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Command hc-util is the operator CLI: parse a Home Connect profile
 // archive, dump a device's feature list and run a connection test. The

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Code generated from the official Home Connect integration strings. DO NOT EDIT.
 // (home-assistant/core) joined with aiohomeconnect feature keys; the German

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 # Multi-stage build: cgo + OpenSSL + -tags tlspsk, like the add-on image, so
 # the standalone image supports BOTH AES (ws://host:80) and TLS-PSK
 # (wss://host:443, older appliances) — see docs/01-protocol.md §4. The

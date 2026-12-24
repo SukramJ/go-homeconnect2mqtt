@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 # Home Assistant add-on Dockerfile.
 #
 # Multi-stage build: compile the Go binaries, then land them on a Home Assistant

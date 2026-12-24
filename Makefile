@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 # go-homeconnect2mqtt — developer Makefile
 #
 # Tabs are required by GNU make. The whitespace rules below pin sane
