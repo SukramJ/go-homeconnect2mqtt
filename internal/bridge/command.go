@@ -40,7 +40,7 @@ const commandDrainTimeout = 5 * time.Second
 // name of any length — so no fixed-arity filter covers the command tree
 // and "<name>/set/<haId>/#" is forced. Before 0.15.0 the equivalent filter
 // was "<root>/<device>/#", which also matched all 689 of this daemon's own
-// state, availability and connection-state publishes for the device (F4).
+// state, availability and connection-state publishes for the device.
 // The function now sits at the second level, so the command tree and the
 // status tree are disjoint by an MQTT filter, and the state plane is told
 // `<name>/set/#` as its collision guard (haplane.Config.SetFilter). What
@@ -129,7 +129,7 @@ func (b *Bridge) commandConfig(ctx context.Context) publisher.CommandConfig {
 		// Stated because shutdown relies on the drain (see stopCommands):
 		// since go-hamqtt v0.42.0 Stop runs accepted commands only within
 		// this budget, on its own clock, and discards what has not started
-		// (go-hamqtt decision 74). It is the drain bound this daemon
+		// It is the drain bound this daemon
 		// already chose; a running handler is never abandoned.
 		StopDrain: commandDrainTimeout,
 		// The handler context derives from this, not from Start's: a
@@ -362,7 +362,7 @@ func (b *Bridge) resolveEntity(d *Device, rel string) (*homeconnect.Entity, bool
 
 // writeWithWindow writes a value, retrying within the dynamic access
 // window: a not-yet-writable feature or a 541 ProcessStateNotCompliant is
-// retried a bounded number of times (FK-5, #384).
+// retried a bounded number of times (FK-5).
 func (b *Bridge) writeWithWindow(ctx context.Context, d *Device, req setRequest, e *homeconnect.Entity, value any) {
 	for attempt := 0; ; attempt++ {
 		if e.Writable() {
@@ -395,7 +395,7 @@ func (b *Bridge) writeWithWindow(ctx context.Context, d *Device, req setRequest,
 func (b *Bridge) handleProgramControl(parent context.Context, d *Device, rel string, req setRequest) bool {
 	// The relative paths the discovery layer advertises as the two
 	// synthetic buttons' command_topic. Both sides read layout.ControlPath,
-	// so a press can never land on a path nothing handles (F3).
+	// so a press can never land on a path nothing handles.
 	start, stop := layout.ControlPath(layout.ControlStartProgram), layout.ControlPath(layout.ControlStopProgram)
 	if rel != start && rel != stop {
 		return false

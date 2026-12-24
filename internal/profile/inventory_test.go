@@ -35,13 +35,13 @@ func TestParseArchiveDir(t *testing.T) {
 	}
 	write("dishwasher.zip", buildZip(t, map[string]string{
 		"0102030405.json":                  profileJSONAES,
-		"0102030405_DeviceDescription.xml": deviceDescriptionShort,
-		"0102030405_FeatureMapping.xml":    featureMappingShort,
+		"0102030405_DeviceDescription.xml": toasterDescription,
+		"0102030405_FeatureMapping.xml":    toasterMapping,
 	}))
 	write("hob.ZIP", buildZip(t, map[string]string{ // mixed-case extension
 		"0606060606.json":                  profileJSONTLS,
-		"0606060606_DeviceDescription.xml": deviceDescriptionShort,
-		"0606060606_FeatureMapping.xml":    featureMappingShort,
+		"0606060606_DeviceDescription.xml": toasterDescription,
+		"0606060606_FeatureMapping.xml":    toasterMapping,
 	}))
 	write("broken.zip", []byte("not a zip"))               // skipped leniently, not fatal
 	write("notes.txt", []byte("ignore me"))                // not a zip

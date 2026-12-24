@@ -55,7 +55,7 @@ var refreshSettleDelay = newTunable(3 * time.Second)
 // ours when its unique_id is in the `homeconnect_` namespace AND its
 // state topic sits under this daemon's own MQTT root.
 //
-// That difference is exactly finding F8. Two instances of this daemon on
+// The difference matters. Two instances of this daemon on
 // one broker with different MQTT_TOPIC roots, the same HASS_BASE_TOPIC
 // and any appliance name in common publish the SAME config topics, the
 // same node id and the same unique_ids — MQTT_TOPIC appears in none of
@@ -69,7 +69,7 @@ var refreshSettleDelay = newTunable(3 * time.Second)
 // not hypothetical — openccu-loom's retraction prefixes turned out to own
 // 100 % of a sibling daemon's configs while claiming none, and
 // go-mtec2mqtt's reviewer proved a staggered two-instance upgrade deletes
-// the sibling's whole fleet (its PR #54, finding F4).
+// the sibling's whole fleet (go-mtec2mqtt#54).
 
 // refreshDiscoveryOnce, when HASS_DISCOVERY_REFRESH is set, clears every retained
 // discovery config this daemon owns and waits, so the per-device workers then
@@ -192,7 +192,7 @@ func (b *Bridge) collectOwnConfigs(ctx context.Context, devices ...string) ([]st
 			// Runs on the transport's read loop: cheap, and it publishes
 			// nothing. IsOwnConfig is the payload half of the ownership
 			// rule, and the half that keeps a sibling instance's configs
-			// (F8) out of the list.
+			// out of the list.
 			if !b.hass.IsOwnConfig(body) {
 				return
 			}

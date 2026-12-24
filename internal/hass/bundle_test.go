@@ -29,9 +29,9 @@ import (
 
 // The device-document form, as an artefact.
 //
-// Step 4 proved go-hamqtt reproduces this bridge's 2 238 pinned per-entity
-// payloads byte for byte. This file carries that proof across to the form
-// that is actually published from now on, and it does it against the SAME
+// go-hamqtt reproduces this bridge's 2 238 pinned per-entity payloads byte for
+// byte (hamqtt_test.go). This file shows the same for the document, the form
+// that is published, and it does it against the SAME
 // five pinned files: the goldens are read, never regenerated, and the
 // update flags are not reachable from here.
 
@@ -67,8 +67,8 @@ func (r *bundleRecorder) written() int {
 	return len(r.bundles) + len(r.configs)
 }
 
-// TestTheDocumentsComponentsAreThePinnedPayloads carries step 4's
-// byte-equality proof onto the form this step publishes.
+// TestTheDocumentsComponentsAreThePinnedPayloads carries the
+// byte equality over to the document.
 //
 // A component inside a device document and the per-entity config of the
 // same entity differ in exactly two keys, and the whole value of this test
@@ -578,7 +578,7 @@ func TestOmittingAComponentDoesNotRemoveIt(t *testing.T) {
 	legacy := publisher.EntityConfigTopic(goldenPrefix, string(was.Platform), full.NodeID, key)
 	if slices.Contains(publisher.SupersededTopics(goldenPrefix, omitted), legacy) {
 		t.Errorf("an omitted component still retracts %s — if this is now true, omission "+
-			"removes the entity and this finding is closed", legacy)
+			"removes the entity and this comment is wrong", legacy)
 	}
 
 	// Half two: the removal Home Assistant actually reads. The entry is

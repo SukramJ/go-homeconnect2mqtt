@@ -15,7 +15,7 @@ import (
 // the ones the session has always logged.
 var (
 	// ErrHandshakeTimeout: the appliance sent no /ei/initialValues within
-	// the handshake timeout (docs/01-protocol.md §6 step 1).
+	// the handshake timeout (docs/01-protocol.md §6.1).
 	ErrHandshakeTimeout = errors.New("homeconnect: handshake timeout awaiting initialValues")
 	// ErrConnectionClosed: the connection ended while a request waited for
 	// its response.

@@ -19,7 +19,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// writeError writes the standard error object (docs/09 §2.3).
+// writeError writes the standard error object (docs/08 §2.3).
 func writeError(w http.ResponseWriter, key string, status int, msg string, deviceCode *int) {
 	writeJSON(w, status, map[string]any{
 		"error": key, "message": msg, "code": status, "device_code": deviceCode,
@@ -98,7 +98,7 @@ func (s *routes) handleSet(w http.ResponseWriter, r *http.Request) {
 }
 
 // mapDispatchError translates a bridge dispatch error to the HTTP taxonomy
-// (docs/09 §5).
+// (docs/08 §5).
 func (s *routes) mapDispatchError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, bridge.ErrDeviceNotFound):

@@ -1,1 +1,3 @@
 # work	notice	licence	texts	named by
+Home Assistant Core	Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0	Apache-2.0	licenses/Apache-2.0.txt	\bhome-assistant/core\b|\bhomeassistant/\S+\.py\b|\bHome Assistant [Cc]ore\b
+homeconnect_local_hass	homeconnect_local_hass, Copyright 2025 chris_mc1, MIT	MIT	licenses/homeconnect_local_hass-MIT.txt	\bhomeconnect_local_hass\b

@@ -22,7 +22,7 @@ import (
 
 // The device-document pins.
 //
-// This is ADR 0070 phase 7, step 6: the one step of the phase that can
+// Moving from per-entity configs to one document is the step that can
 // destroy an installed Home Assistant setup, because the per-entity
 // configs it retracts and the document it publishes cannot coexist and the
 // window between them is a fleet with no discovery config at all. Every
@@ -465,7 +465,7 @@ func TestTheRefusalBoundaryIsThePacketSizeItMeasures(t *testing.T) {
 //
 // LegacyEntityTopics is nil here, which means publisher.LegacyTopicWithNodeID
 // alone — the five-segment form this bridge's whole installed fleet is on,
-// measured 687 of 687 at step 4, with publisher.LegacyTopicByUniqueID
+// measured 687 of 687, with publisher.LegacyTopicByUniqueID
 // reproducing 0. Naming any form REPLACES that default rather than
 // extending it, so an addition made in good faith would silently stop
 // retracting the shape that actually exists, and the failure looks clean:
@@ -521,9 +521,8 @@ func TestANilDocumentIsRefusedRatherThanPublished(t *testing.T) {
 // The measure is the entire margin between "the preflight says it fits"
 // and go-mqtt's mqtt.ErrPacketTooLarge — which is raised inside the
 // PUBLISH, with all 687 retractions already on the wire and the appliance
-// left with no discovery config at all. It used to be a hand-written
-// 64-byte overhead nothing read (notes/adr0070-phase7-measurement.md F1);
-// it is now go-mqtt's own mqtt.TCPClient.PublishSize, and this test
+// left with no discovery config at all. It is
+// go-mqtt's own mqtt.TCPClient.PublishSize, and this test
 // encodes the same retained MQTT 5.0 PUBLISH independently with the
 // protocol package and requires the two to agree, so neither can drift.
 // MQTT 5.0 §3.1.2.24: the Maximum Packet Size is the total packet, fixed

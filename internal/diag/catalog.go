@@ -5,7 +5,7 @@
 // (go-bridgeui diagreport): its codes and their guided steps, the
 // classifier that reads a report's error into a code, the typed error data
 // of a step, the environment every report carries, and where the reports
-// are kept. notes/diagreport-facts.md names the signal behind every code.
+// are kept.
 package diag
 
 import "github.com/SukramJ/go-bridgeui/diagreport"

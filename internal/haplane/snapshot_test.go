@@ -211,7 +211,7 @@ func TestSnapshotWithoutATransportIsReportedRatherThanAPanic(t *testing.T) {
 // none of them.
 //
 // This repository has already paid for a second spelling of a QoS default
-// once — F9, a struct literal that omitted the field and upgraded the whole
+// once: a struct literal that omitted the field and upgraded the whole
 // installed base's delivery guarantee, with a broker capture as the only
 // evidence. internal/haplane/qos.go exists because of it, and this is the
 // one subscription that was still resolving its level on its own.

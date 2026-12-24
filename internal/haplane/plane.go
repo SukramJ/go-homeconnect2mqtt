@@ -77,7 +77,7 @@ type Config struct {
 	// Before 0.15.0 this could not be stated at all: the command filter was
 	// "<root>/<device>/#", which matched every state topic of the device by
 	// construction, and stating it would have refused all 687 state
-	// publishes per appliance (F4). The function now sits at the second
+	// publishes per appliance. The function now sits at the second
 	// level, so the two trees are disjoint by an MQTT filter and the guard
 	// the library offers can finally be used.
 	SetFilter string
@@ -143,7 +143,7 @@ type Plane struct {
 	// Resolved rather than re-derived at the call site, because a second
 	// `cfg.QoS.Or(publisher.QoSAtLeastOnce)` inside Snapshot is a second
 	// spelling of the library's default: it agrees today and there is
-	// nothing that would notice if one of them were edited. That is F9's
+	// nothing that would notice if one of them were edited. That is the QoS
 	// shape exactly — a struct literal that omitted a field upgraded the
 	// installed base's delivery guarantee, with a broker capture as the
 	// only evidence — and it is why internal/haplane/qos.go exists. The
@@ -257,7 +257,7 @@ func (p *Plane) Runtime() *publisher.Runtime { return p.rt.Load() }
 // when the operator set one). Unset it is `homeassistant/status`
 // whatever the discovery prefix is — Home Assistant derives its default
 // birth topic from its constant default prefix, not from the configured
-// discovery prefix (go-hamqtt decision 72) — so `<prefix>/status` is the
+// discovery prefix — so `<prefix>/status` is the
 // birth topic only under the default prefix. The daemon subscribes it
 // itself (see internal/bridge subscribeBirth) and takes it from here, so
 // the two cannot disagree.
@@ -436,7 +436,7 @@ func PacketSize(topic string, payload []byte, qos byte) (uint64, error) {
 // because [Config] cannot state it: publisher.Config.LegacyEntityTopics is
 // deliberately left nil here, which means the five-segment
 // publisher.LegacyTopicWithNodeID form alone — measured against this
-// daemon's fleet at 687 of 687 (ADR 0070 phase 7, step 4). Naming any form
+// daemon's fleet at 687 of 687. Naming any form
 // REPLACES that default rather than extending it, so a well-meant addition
 // would silently stop retracting the shape this bridge is actually on, and
 // the failure looks entirely clean: the document publishes, nothing logs,

@@ -476,7 +476,7 @@ func (s *Session) WriteValues(ctx context.Context, data []map[string]any) (*Mess
 }
 
 // SendRaw issues an arbitrary request and returns the correlated response;
-// used by the command layer for program-start paths (P7).
+// the program-start paths of Appliance use it.
 func (s *Session) SendRaw(ctx context.Context, m *Message) (*Message, error) {
 	return s.sendSync(ctx, m)
 }

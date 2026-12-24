@@ -21,34 +21,32 @@ import (
 // That is what this is. Each digest below is the SHA-256 of a golden
 // file, held as a Go literal. Regenerating a golden therefore fails this
 // test until the literal is updated too — in the same commit, whose
-// message must name the finding that moves the bytes.
-//
-// This is the pin the ADR 0070 phase 7 sequencing asks for at step 1
-// ("the goldens must not move") and the standard it holds every later
-// step to: steps 4, 5 and 6 must regenerate nothing, so these six
-// constants must be untouched by them.
+// message must say what moves the bytes.
 //
 // Updating a digest is a declaration, not a chore. If you are here
-// because the test failed and you do not know which finding moved the
+// because the test failed and you do not know what moved the
 // bytes, the answer is not to paste the new digest.
 var goldenDigests = map[string]string{
-	// Moved once since the pins were taken (#40), by F1: in all four
+	// Moved once since the pins were taken (#40), when the will became an availability
+	// source of every entity: in all four
 	// payload files the flat "availability_topic" was replaced by the
 	// two-source "availability" list plus "availability_mode": "all".
-	// No other key moved in any row, and identity_en.json was UNCHANGED by
-	// F1 — it touches no string Home Assistant keys a registry on.
+	// No other key moved in any row, and identity_en.json was UNCHANGED:
+	// the change touches no string Home Assistant keys a registry on.
 	//
-	// Moved a second time by F5: in all five files, exactly one row moves
+	// Moved a second time when a program choice without programs became a
+	// sensor: in all five files, exactly one row moves
 	// from the select platform to the sensor platform
 	// (bsh_common_root_selectedprogramnoprograms). Its config topic and
 	// default_entity_id change with the platform; its unique_id does not.
 	//
-	// Moved a third time by F11, in the two GERMAN files only: "options"
+	// Moved a third time when options were sorted by their label, in the two GERMAN files only: "options"
 	// reorders on 91 rows of the full set and 19 of the curated one. The
 	// two English files are byte-identical across that change, and no key
 	// other than "options" moves in any row.
 	//
-	// Moved a fourth time by F13, in the three ENRICHED files only, on
+	// Moved a fourth time when a class the platform does not declare was
+	// refused, in the three ENRICHED files only, on
 	// exactly 11 rows each — the same 11 rows in all three, and the same 11
 	// that discovery.Validate refused. Diffed as OUTPUT (the builder run at
 	// origin/main against the builder run here), not as files:
@@ -65,7 +63,7 @@ var goldenDigests = map[string]string{
 	// No topic, no unique_id, no default_entity_id and no platform moves, so
 	// identity_en.json is UNCHANGED — as is discovery_plain_en.json, the
 	// unenriched control, which never carried a catalogue class at all.
-	// internal/bridge/testdata/topics.json is likewise untouched: F13 lives
+	// internal/bridge/testdata/topics.json is likewise untouched: the change lives
 	// entirely inside a discovery payload.
 	//
 	// Moved a fifth time by the 0.15.1 hotfix, in the three ENRICHED files
@@ -107,9 +105,9 @@ var goldenDigests = map[string]string{
 	"discovery_full_en.json":    "e62d230d2fe2fa87a228f7f0c5c99425d6b6a5dad0bbff247fb3012719e47b55",
 	"discovery_full_de.json":    "f27360ffd379350efcb02ff68a7ffd9635d7da6fa6dbd5e4553493343bc6c754",
 	"discovery_curated_de.json": "7ddc5748cd344438b48dc9c47106fc34f3fa394a9ccefea5f9579912b36bcea3",
-	// UNCHANGED by F13 — the unenriched control. Moved by 0.15.2 (above).
+	// The unenriched control, not touched by the fourth change. Moved by 0.15.2 (above).
 	"discovery_plain_en.json": "16b35f729b6a9034f0581128fb05872fc949462bd7a1854f473dbdf9612d749a",
-	// UNCHANGED by F13 and by 0.15.2 — no identity string moves.
+	// Not touched by the fourth change or by 0.15.2: no identity string moves.
 	"identity_en.json": "a725b3b2f3072047d8f2f95bdc7b078ae0f34aadb3b3e74c6cf46d72a9e7eb93",
 }
 
@@ -118,14 +116,14 @@ var goldenDigests = map[string]string{
 func TestGoldenFilesMatchTheirPinnedDigests(t *testing.T) {
 	t.Parallel()
 	if *updateDiscoveryGolden {
-		t.Skip("regenerating: update the literals in goldenDigests by hand, naming the finding")
+		t.Skip("regenerating: update the literals in goldenDigests by hand, saying what moved")
 	}
 	for name, want := range goldenDigests {
 		got := fileDigest(t, filepath.Join("testdata", name))
 		if got != want {
 			t.Errorf("%s: digest %s, pinned %s\n"+
 				"The file was regenerated. Update the literal in golden_digest_test.go "+
-				"in the same commit, and name in the commit message which finding moves these bytes.",
+				"in the same commit, and say in the commit message what moves these bytes.",
 				name, got, want)
 		}
 	}

@@ -55,8 +55,7 @@ func TestRunNoConfig(t *testing.T) {
 //
 // The failure is mqtt.ErrAckTimeout, a broker that stopped acknowledging:
 // since go-mqtt v1.9.0 mqtt.ErrNotConnected is neutral (a publish refused
-// while the link is down is the reconnect loop's business, go-mqtt
-// MQ-P1-api-100), so it no longer opens the circuit.
+// while the link is down is the reconnect loop's business), so it no longer opens the circuit.
 type failingPublisher struct{ calls int }
 
 func (p *failingPublisher) Publish(context.Context, string, []byte, mqtt.QoS, bool, ...mqtt.PublishOption) error {
@@ -112,7 +111,7 @@ func TestMQTTSessionPublishIsCircuitGated(t *testing.T) {
 // under internal/bridge's 5 s deadline, below the client's 20 s
 // AckTimeout, so a broker that stops acknowledging ends it with
 // context.DeadlineExceeded — neutral to the breaker unless SlowPublish is
-// set below that deadline (go-mqtt MQ-P4-api-140).
+// set below that deadline.
 func TestBreakerSlowPublishIsBelowThePublishDeadline(t *testing.T) {
 	t.Parallel()
 	if breakerSlowPublish <= 0 || breakerSlowPublish >= 5*time.Second {
@@ -205,13 +204,13 @@ func testWill(t *testing.T, cfg *config.Config) publisher.Will {
 	return will
 }
 
-// TestWillIsTheAvailabilitySourceEveryEntityReads is F1 on the publisher
-// side. The Last Will is the one publish this daemon never makes itself,
+// TestWillIsTheAvailabilitySourceEveryEntityReads is about the will
+// as the publisher sends it. The Last Will is the one publish this daemon never makes itself,
 // so it is the one the tests could not see: it is asserted here off the
 // mqtt.TCPConfig the transport is handed, not off the constants that went
 // into it.
 //
-// Until F1 the will wrote <MQTT_TOPIC>/status, which no discovery payload
+// The will once wrote <MQTT_TOPIC>/status, which no discovery payload
 // referenced — so a killed daemon left every entity showing its last
 // retained value forever. Since 0.15.0 it writes `0` on
 // <MQTT_TOPIC>/connected (mqtt-smarthome 2.0 §3.1), which every component
@@ -245,7 +244,7 @@ func TestWillIsTheAvailabilitySourceEveryEntityReads(t *testing.T) {
 // AnnounceOffline write Config.StatusTopic at Config.QoS retained, and
 // the will has to be the same three; a will nobody reads is
 // indistinguishable from no will at all, which is the defect this daemon
-// shipped until F1 and which two of its sibling bridges still had when
+// once shipped and which two of its sibling bridges still had when
 // go-hamqtt's publisher package was written.
 //
 // It is asserted by PERTURBING the runtime's answer rather than by
@@ -269,7 +268,7 @@ func TestWillIsCopiedFromTheRuntimeNotSpelledAgain(t *testing.T) {
 	}
 }
 
-// TestMQTTQoSZeroStaysQoSZero is F9's pin at the translation point.
+// TestMQTTQoSZeroStaysQoSZero pins QoS 0 at the translation point.
 // MQTT_QOS: 0 is an operator-facing promise of at-most-once, and the
 // go-hamqtt publisher vocabulary this migration moved onto reads QoS(0)
 // as *unset*, resolving it to QoS 1. The whole chain is pinned here — the
@@ -395,7 +394,7 @@ func TestThePlaneConfigStatesEveryFieldTheMigrationDependsOn(t *testing.T) {
 		t.Error("no Layout stated: publisher.New could not then check StatusTopic against anything")
 	}
 	// MQTT_QOS 0 must reach the plane as the deliberate at-most-once
-	// sentinel, not as the zero value the library reads as "unset" (F9).
+	// sentinel, not as the zero value the library reads as "unset".
 	if got.QoS != haplane.QoS(0) || got.QoS == 0 {
 		t.Errorf("QoS = %v, want the QoS(0) sentinel", got.QoS)
 	}
@@ -416,8 +415,8 @@ func TestThePlaneConfigStatesEveryFieldTheMigrationDependsOn(t *testing.T) {
 
 	// The retraction form, read off a real plane rather than off the
 	// absent field. Nil means publisher.LegacyTopicWithNodeID alone, which
-	// is the five-segment form this bridge's fleet is on (687 of 687,
-	// step 4). Naming any form REPLACES the default rather than extending
+	// is the five-segment form this bridge's fleet is on (687 of
+	// 687). Naming any form REPLACES the default rather than extending
 	// it, so an addition made in good faith stops retracting the shape
 	// that exists — and the failure looks clean.
 	plane := haplane.New(&haplane.Transport{}, got)

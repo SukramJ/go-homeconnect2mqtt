@@ -3,8 +3,7 @@
 
 // Package bridge orchestrates the Home Connect <-> MQTT mirror: one
 // isolated worker per appliance connects, mirrors every feature to MQTT
-// state topics and (P7) applies write commands. mirrors the coordinator of
-// the sister project go-mtec2mqtt.
+// state topics and applies write commands.
 package bridge
 
 import (
@@ -22,7 +21,7 @@ const payloadNone = "None"
 // deviceTopics is this package's view of the shared topic layout in
 // internal/layout. It adds only the entity-typed convenience the workers
 // use; the strings themselves are composed in exactly one place, which is
-// the point of the layout package (F3).
+// the point of the layout package.
 type deviceTopics struct {
 	layout.Device
 }

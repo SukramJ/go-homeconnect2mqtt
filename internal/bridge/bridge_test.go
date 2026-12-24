@@ -323,7 +323,7 @@ func TestNewValidations(t *testing.T) {
 		t.Error("expected error for nil mqtt")
 	}
 	// A nil plane is refused at construction rather than at the first
-	// publish: since ADR 0070 phase 7 step 5 the state plane is the only
+	// publish: the state plane is the only
 	// way a device worker reaches the broker, and a daemon that built
 	// without one would run silently and mirror nothing.
 	// The REASON is asserted, not merely that something failed: this call

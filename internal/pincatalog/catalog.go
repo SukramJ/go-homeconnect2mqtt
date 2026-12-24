@@ -2,7 +2,7 @@
 // Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package pincatalog builds the fixed appliance catalogue the discovery and
-// topic pins (ADR 0070 phase 7, notes/adr0070-phase7-measurement.md) are
+// topic pins are
 // measured against.
 //
 // The catalogue is NOT a stub of the publish path: it is an input fixture.

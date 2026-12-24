@@ -207,7 +207,7 @@ func TestATombstoneNeverOverwritesALiveComponent(t *testing.T) {
 func TestEveryFailureDirectionOfTheReadBackProducesFewerTombstones(t *testing.T) {
 	d := New(nil, goldenPrefix, goldenRoot, "en", false, slog.New(slog.DiscardHandler))
 	// Both carry the two-source availability list every rendered payload
-	// has carried since F1, because that list is where attribution now
+	// has carried since both levels are declared, because that list is where attribution now
 	// lives: `<root>/status` is an exact string, and a fixture without it
 	// is not a smaller real payload but one this daemon never publishes.
 	ours := `{"platform":"sensor","unique_id":"homeconnect_geschirrspuler_a",` +

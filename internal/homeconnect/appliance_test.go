@@ -152,7 +152,7 @@ func TestApplianceWriteValue(t *testing.T) {
 		t.Errorf("write not dispatched: %+v", fs.written)
 	}
 
-	// Float setting with step 1 must be written as an int (#68).
+	// Float setting with step 1 must be written as an int (FK-6).
 	if err := a.WriteValue(context.Background(), 0x1006, 30.0); err != nil {
 		t.Fatalf("WriteValue float: %v", err)
 	}

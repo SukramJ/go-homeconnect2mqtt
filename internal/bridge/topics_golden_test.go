@@ -48,8 +48,7 @@ import (
 // second is where the value is actually published. Nothing compared them
 // until this file. A divergence leaves every entity pointing at a topic
 // nobody writes — permanently `unknown`, with nothing in the log and
-// nothing in Home Assistant's registry to notice it. See
-// notes/adr0070-phase7-measurement.md, finding F3.
+// nothing in Home Assistant's registry to notice it.
 //
 // Regenerate with:
 //
@@ -57,20 +56,20 @@ import (
 //
 // # Pinned defects
 //
-//   - F3 — two state-topic builders that can drift. Pinned by
+//   - Two state-topic builders that can drift. Pinned by
 //     TestStateTopicBuildersAgree, which compares BUILDER against
 //     BUILDER and never consults the golden file, so it fails even
 //     immediately after a regeneration.
-//   - F4 — RESOLVED BY THE LAYOUT in 0.15.0. The command subscription is
+//   - Commands and state overlapped before 0.15.0. The command subscription is
 //     still a sub-tree, <name>/set/<haId>/#, because the feature path is
 //     variable-depth — but the function now sits at the second level, so
 //     it matches none of this daemon's own publishes. MQTT 5.0 No Local
 //     and a Device.Relative check before dispatch stay. Asserted by
 //     TestCommandFilterIsGuardedAgainstTheDaemonsOwnTree.
-//   - F1 — FIXED. <name>/connected carries the Last Will and is declared
+//   - The will was read by nothing. Now <name>/connected carries the Last Will and is declared
 //     by every component, alongside the appliance's online item, under
 //     mode "all". `availability_topics_no_entity_reads` is down to the
-//     single connection_state topic (F7, deliberately left).
+//     single connection_state topic, deliberately left.
 //
 // Since 0.15.0 the advertised topics are read off the device DOCUMENT —
 // the form this daemon publishes — rather than off the per-entity oracle,
@@ -105,7 +104,7 @@ type topicGolden struct {
 	// DeviceAvailabilityTopics is what the device workers write.
 	DeviceAvailabilityTopics []string `json:"device_availability_topics"`
 	// AvailabilityTopicsNoEntityReads is published, referenced by no
-	// discovery payload. Since F1 that is connection_state alone (F7,
+	// discovery payload. That is connection_state alone (
 	// deliberately left); the bridge status topic and the device
 	// availability topic are both declared by every payload.
 	AvailabilityTopicsNoEntityReads []string `json:"availability_topics_no_entity_reads"`
@@ -242,8 +241,7 @@ func (s *subRecorder) publishedTopics() []string {
 //
 // Since go-hamqtt v0.42.0 a window (the sweep's, and the supersede step's
 // snapshot) is two subscriptions, `<prefix>/+/+/config` and
-// `<prefix>/+/+/+/config`, instead of one `<prefix>/#` (go-hamqtt
-// HQ-P1-peer-04). One window is counted once: by its first filter, which
+// `<prefix>/+/+/+/config`, instead of one `<prefix>/#`. One window is counted once: by its first filter, which
 // every window subscribes exactly once.
 //
 // It matches the sweep's own filter exactly rather than the prefix, and
@@ -265,7 +263,7 @@ func (s *subRecorder) discoveryWindows(prefix string) []filterQoS {
 // pinned (TestSweepWindowIsTheOnlyDiscoverySubscription); this one's was
 // not, because this helper returned bare filter strings — so hard-coding a
 // level here instead of the plane's own would have been caught by nothing,
-// in a repository whose F9 was exactly a second spelling of a QoS default.
+// in a repository that once had a second spelling of a QoS default.
 func (s *subRecorder) bundleWindows(prefix string) []filterQoS {
 	return s.windowsMatching(func(f string) bool { return f == prefix+"/device/+/config" })
 }
@@ -402,7 +400,7 @@ func pinBridge(t *testing.T) (*Bridge, *Device, *hass.Discovery, *subRecorder) {
 
 // pinBridgeQoS is pinBridge with MQTT_QOS chosen by the caller, so the
 // operator-facing promise of MQTT_QOS: 0 can be asserted off the recorded
-// transport calls rather than off the constant that produced them (F9).
+// transport calls rather than off the constant that produced them.
 func pinBridgeQoS(t *testing.T, qos int) (*Bridge, *Device, *hass.Discovery, *subRecorder) {
 	t.Helper()
 	entries, err := pinEntries()
@@ -426,7 +424,7 @@ func pinBridgeQoS(t *testing.T, qos int) (*Bridge, *Device, *hass.Discovery, *su
 	logger := slog.New(slog.DiscardHandler)
 	// The REAL publish plane over the recorder, so every assertion below
 	// reads the QoS byte and the retain flag the transport was handed
-	// rather than the constant that fed them. That is what lets the F9
+	// rather than the constant that fed them. That is what lets the QoS
 	// pin survive a whole plane moving: a step that re-routes these calls
 	// through another library still has to hand the transport a 0.
 	plane := planeFor(t, rec, qos)
@@ -580,7 +578,7 @@ func TestTopicGolden(t *testing.T) {
 	// installed (homeassistant/+/+/+/config and
 	// homeassistant/+/<slug>/+/config, both hard-wired to QoS 0). Since
 	// go-hamqtt v0.42.0 publisher.Runtime.Sweep opens `<prefix>/+/+/config`
-	// and `<prefix>/+/+/+/config` at MQTT_QOS (HQ-P1-peer-04): every
+	// and `<prefix>/+/+/+/config` at MQTT_QOS: every
 	// discovery config topic form, parsed out of the deliveries rather than
 	// encoded in a per-device filter, and no longer Home Assistant's birth
 	// topic, which `<prefix>/#` matched.
@@ -744,7 +742,7 @@ func diffFilters(t *testing.T, want, got []filterQoS) {
 	}
 }
 
-// TestStateTopicBuildersAgree is F3's pin. Every state_topic a discovery
+// TestStateTopicBuildersAgree holds that every state_topic a discovery
 // payload advertises must be one the device worker actually publishes to
 // — checked BUILDER against BUILDER, never against the golden file, so a
 // change to either one alone fails here even after a regeneration.
@@ -762,11 +760,11 @@ func TestStateTopicBuildersAgree(t *testing.T) {
 	for configTopic, st := range states {
 		if !published[st] {
 			t.Errorf("%s advertises %s, which the device worker never publishes to — "+
-				"internal/hass/discovery.go and internal/bridge/publish.go have diverged (F3)",
+				"internal/hass/discovery.go and internal/bridge/publish.go have diverged",
 				configTopic, st)
 		}
 	}
-	t.Logf("F3: %d advertised state topics, all produced by the other builder too", len(states))
+	t.Logf("%d advertised state topics, all produced by the other builder too", len(states))
 }
 
 // TestCommandTopicsAreSubscribed is the same class of divergence on the
@@ -801,7 +799,7 @@ func TestCommandTopicsAreSubscribed(t *testing.T) {
 }
 
 // TestAdvertisedCommandTopicsResolveToSomethingThatHandlesThem closes the
-// half of F3 that TestStateTopicBuildersAgree never looked at: the
+// half that TestStateTopicBuildersAgree never looked at: the
 // OUTBOUND-to-INBOUND round trip.
 //
 // Being covered by the subscribe filter (TestCommandTopicsAreSubscribed)
@@ -840,7 +838,7 @@ func TestAdvertisedCommandTopicsResolveToSomethingThatHandlesThem(t *testing.T) 
 		if _, ok := b.resolveEntity(dev, rel); !ok {
 			t.Errorf("%s advertises %s: the handler neither recognises it as a "+
 				"synthetic control nor resolves %q to a feature — the discovery "+
-				"builder and the command handler have diverged (F3)", cfgTopic, ct, rel)
+				"builder and the command handler have diverged", cfgTopic, ct, rel)
 			continue
 		}
 		features++
@@ -848,11 +846,11 @@ func TestAdvertisedCommandTopicsResolveToSomethingThatHandlesThem(t *testing.T) 
 	if controls != 2 {
 		t.Errorf("synthetic control command topics = %d, want 2 (start + stop)", controls)
 	}
-	t.Logf("F3: %d advertised command topics — %d features, %d synthetic controls, all handled",
+	t.Logf("%d advertised command topics — %d features, %d synthetic controls, all handled",
 		len(commands), features, controls)
 }
 
-// TestCommandFilterIsGuardedAgainstTheDaemonsOwnTree is F4, resolved.
+// TestCommandFilterIsGuardedAgainstTheDaemonsOwnTree: commands and state are apart.
 //
 // The filter is still a sub-tree — the feature path is variable-depth, so
 // no fixed-arity filter covers the command tree — but since 0.15.0 it is
@@ -895,17 +893,17 @@ func TestCommandFilterIsGuardedAgainstTheDaemonsOwnTree(t *testing.T) {
 	}
 	if !noLocal {
 		t.Errorf("%s is subscribed without mqtt.WithNoLocal — the broker will "+
-			"forward this daemon's own publishes straight back to it (F4)", deviceFilter)
+			"forward this daemon's own publishes straight back to it", deviceFilter)
 	}
 
 	ownTopics := append(realStateTopics(dev), dev.topics.Online(), dev.topics.ConnectionState(), b.layout.Connected())
 	for _, own := range ownTopics {
 		if matchFilter(deviceFilter, own) {
-			t.Errorf("%s is one of this daemon's own publishes and %s matches it (F4)", own, deviceFilter)
+			t.Errorf("%s is one of this daemon's own publishes and %s matches it", own, deviceFilter)
 		}
 		if shouldDispatch(dev, own, false) {
 			t.Errorf("%s is one of this daemon's own publishes, but the handler "+
-				"would dispatch it (F4)", own)
+				"would dispatch it", own)
 		}
 	}
 
@@ -924,7 +922,7 @@ func TestCommandFilterIsGuardedAgainstTheDaemonsOwnTree(t *testing.T) {
 				"command re-fires its write on every reconnect", cfgTopic, ct)
 		}
 	}
-	t.Logf("F4: %s matches none of this daemon's %d own publishes", deviceFilter, len(ownTopics))
+	t.Logf("%s matches none of this daemon's %d own publishes", deviceFilter, len(ownTopics))
 }
 
 // matchFilter is a minimal MQTT topic-filter matcher, sufficient for the
@@ -946,7 +944,7 @@ func matchFilter(filter, topic string) bool {
 	return len(f) == len(tp)
 }
 
-// TestQoSZeroReachesTheTransportAsQoSZero is F9, pinned where it can be
+// TestQoSZeroReachesTheTransportAsQoSZero is pinned where it can be
 // seen to break.
 //
 // MQTT_QOS is validated to 0..1 and an operator who sets 0 is asking for
@@ -998,6 +996,6 @@ func TestQoSZeroReachesTheTransportAsQoSZero(t *testing.T) {
 			t.Errorf("subscribe %s: qos = %d, want %d", f.Filter, f.QoS, want)
 		}
 	}
-	t.Logf("F9: MQTT_QOS: 0 reached the transport as QoS 0 on %d publishes and %d subscribes",
+	t.Logf("MQTT_QOS: 0 reached the transport as QoS 0 on %d publishes and %d subscribes",
 		len(pubs), len(filters))
 }

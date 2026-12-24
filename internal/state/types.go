@@ -9,7 +9,7 @@ package state
 import "time"
 
 // Feature is the canonical representation of one device feature, shared by
-// the REST API and SSE value events (docs/09 §2.1).
+// the REST API and SSE value events (docs/08 §2.1).
 type Feature struct {
 	Feature      string `json:"feature"`
 	Topic        string `json:"topic"`
@@ -35,7 +35,7 @@ type Feature struct {
 	UpdatedAt   string   `json:"updated_at"`
 }
 
-// DeviceSummary is the per-device header (docs/09 §2.2).
+// DeviceSummary is the per-device header (docs/08 §2.2).
 type DeviceSummary struct {
 	Name            string `json:"name"`
 	HaID            string `json:"haId"`
@@ -49,7 +49,7 @@ type DeviceSummary struct {
 	FeatureCount    int    `json:"feature_count"`
 }
 
-// DeviceDetail is a device plus all its features (docs/09 §3).
+// DeviceDetail is a device plus all its features (docs/08 §3).
 type DeviceDetail struct {
 	Device   DeviceSummary  `json:"device"`
 	Info     map[string]any `json:"info"`
@@ -61,7 +61,7 @@ type Snapshot struct {
 	Devices []DeviceSummary `json:"devices"`
 }
 
-// HealthDevice is the compact per-device health entry (docs/09 §3 health).
+// HealthDevice is the compact per-device health entry (docs/08 §3 health).
 type HealthDevice struct {
 	Name            string `json:"name"`
 	ConnectionState string `json:"connection_state"`
@@ -75,7 +75,7 @@ type Health struct {
 	Devices []HealthDevice `json:"devices"`
 }
 
-// EventType enumerates the SSE event kinds (docs/09 §4).
+// EventType enumerates the SSE event kinds (docs/08 §4).
 type EventType string
 
 // SSE event types.

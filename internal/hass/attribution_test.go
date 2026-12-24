@@ -50,7 +50,7 @@ var disjointSiblingRoots = []string{"homeconnect2", "hc", "homeconnectx", "home"
 // Every MQTT topic in a payload is `"<root>/…"`; no other string in one
 // begins with `"homeconnect/`, because every identity string
 // (`unique_id`, `identifiers`, `default_entity_id`) uses the `homeconnect_`
-// underscore form — which is F8 restated: MQTT_TOPIC appears in none of
+// underscore form: MQTT_TOPIC appears in none of
 // them, and the topics are the only place two instances differ.
 func reRooted(t *testing.T, raw []byte, root string) []byte {
 	t.Helper()

@@ -41,7 +41,7 @@ DOCKER_TAG   ?= $(VERSION)
 DIST_DIR         := dist
 RELEASE_TARGETS  ?= linux/amd64 linux/arm64 darwin/arm64
 RELEASE_VERSION  ?= $(shell awk -F'"' '/^[[:space:]]*Version = /{print $$2; exit}' internal/version/version.go)
-RELEASE_PAYLOAD  := config-template.yaml devices-template.yaml mapping.yaml README.md LICENSE changelog.md
+RELEASE_PAYLOAD  := config-template.yaml devices-template.yaml mapping.yaml README.md LICENSE NOTICE.md licenses changelog.md
 
 .PHONY: help
 help: ## show this help
@@ -199,7 +199,7 @@ release: version-check ## stage cross-compiled release archives into dist/ (no u
 	    -o "$$stage/homeconnect2mqtt" ./cmd/homeconnect2mqtt; \
 	  GOOS=$$goos GOARCH=$$goarch $(GO) build -trimpath -ldflags="$$ldflags" \
 	    -o "$$stage/hc-util" ./cmd/hc-util; \
-	  cp $(RELEASE_PAYLOAD) "$$stage/"; \
+	  cp -R $(RELEASE_PAYLOAD) "$$stage/"; \
 	  ( cd $(DIST_DIR) && tar -czf "$$(basename $$stage).tar.gz" "$$(basename $$stage)" ); \
 	  rm -rf "$$stage"; \
 	done

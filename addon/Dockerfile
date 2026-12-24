@@ -65,7 +65,8 @@ RUN apk add --no-cache libssl3 libcrypto3
 COPY --from=builder /out/homeconnect2mqtt /usr/bin/homeconnect2mqtt
 COPY --from=builder /out/hc-util /usr/bin/hc-util
 # Optional enrichment catalogue resolved from the WORKDIR (--mapping default).
-COPY --from=builder /src/mapping.yaml /app/mapping.yaml
+COPY --from=builder /src/mapping.yaml /src/LICENSE /src/NOTICE.md /app/
+COPY --from=builder /src/licenses /app/licenses
 
 WORKDIR /app
 

@@ -4,205 +4,220 @@
 package profile
 
 import (
+	"maps"
+	"slices"
 	"testing"
 )
 
-// Synthetic fixtures authored for the parser tests. The element/attribute
-// schema (device/statusList/refCID/enumerationType/…) is the factual Home
-// Connect XML structure; the brand/model, feature names and enum keys are
-// our own — no third-party fixture is reproduced.
-const deviceDescriptionShort = `<?xml version="1.0" encoding="UTF-8"?>
+// toasterDescription and toasterMapping are the profile of an appliance that
+// does not exist, made for these tests: every kind of element once, a list in
+// a list, an enumeration and a subset of it. docs/07-reference-sources.md
+// prints both.
+const toasterDescription = `<?xml version="1.0" encoding="UTF-8"?>
 <device>
-    <description>
-        <type>HomeAppliance</type>
-        <brand>DemoBrand</brand>
-        <model>DemoModel</model>
-        <version>2</version>
-        <revision>0</revision>
-    </description>
-    <statusList access="read" available="true" uid="0001">
-        <status access="read" available="true" refCID="01" refDID="00" uid="1001" />
-        <statusList access="read" available="true" uid="0002">
-            <status access="read" available="true" enumerationType="3002" refCID="03" refDID="00" uid="1002" />
-        </statusList>
-    </statusList>
-    <settingList access="readWrite" available="true" uid="0003">
-        <setting access="readWrite" available="true" refCID="01" uid="1005" max="10" min="0" stepSize="1" initValue="1" default="0" refDID="00" passwordProtected="false" notifyOnChange="false" />
-        <settingList access="readWrite" available="true" uid="0004">
-            <setting access="readWrite" available="true" refCID="01" refDID="00" uid="1006" />
-        </settingList>
+  <description>
+    <brand>Muster</brand><type>Toaster</type><model>T-800</model>
+    <revision>3</revision><version>7</version>
+  </description>
+  <enumerationTypeList>
+    <enumerationType enid="0A01">
+      <enumeration value="0"/><enumeration value="1"/>
+      <enumeration value="5"/><enumeration value="9"/>
+    </enumerationType>
+    <enumerationType enid="0A02" subsetOf="0A01">
+      <enumeration value="5"/><enumeration value="9"/>
+    </enumerationType>
+  </enumerationTypeList>
+  <programGroup uid="0100">
+    <program uid="0110" available="true" execution="startOnly">
+      <option refUID="0210" access="read" available="true" default="false" liveUpdate="true"/>
+      <option refUID="0211" access="readWrite" available="true" default="true" liveUpdate="false"/>
+    </program>
+  </programGroup>
+  <optionList uid="0200" access="readWrite">
+    <option uid="0210" refCID="10" refDID="82" access="read" available="true"/>
+    <option uid="0211" refCID="11" refDID="A0" access="readWrite" available="true" min="5" max="95" stepSize="5" default="50"/>
+  </optionList>
+  <settingList uid="0300" access="readWrite">
+    <settingList uid="0310" access="readWrite">
+      <setting uid="0311" refCID="01" refDID="00" access="readWrite" available="false" initValue="true"/>
     </settingList>
-    <eventList uid="0005">
-        <event enumerationType="3001" handling="acknowledge" level="hint" refCID="03" refDID="80" uid="1009" />
-        <eventList uid="0006">
-            <event enumerationType="3001" handling="acknowledge" level="hint" refCID="03" refDID="80" uid="100A" />
-            <event enumerationType="3003" handling="acknowledge" level="hint" refCID="03" refDID="80" uid="100B" />
-        </eventList>
-    </eventList>
-    <commandList access="writeOnly" available="true" uid="0007">
-        <command access="writeOnly" available="true" refCID="01" refDID="00" uid="100D" />
-    </commandList>
-    <optionList access="readWrite" available="true" uid="0009">
-        <option access="read" available="true" refCID="11" refDID="A0" uid="1011" liveUpdate="true" />
-    </optionList>
-    <programGroup available="true" uid="000B">
-        <program available="true" execution="selectOnly" uid="1015">
-            <option access="readWrite" available="true" liveUpdate="false" default="true" refUID="1011" />
-        </program>
-    </programGroup>
-    <activeProgram access="readWrite" validate="true" uid="1019" />
-    <selectedProgram access="readWrite" fullOptionSet="false" uid="101A" />
-    <protectionPort access="readWrite" available="true" uid="101B" />
-    <enumerationTypeList>
-        <enumerationType enid="3001">
-            <enumeration value="0" />
-            <enumeration value="1" />
-            <enumeration value="2" />
-        </enumerationType>
-        <enumerationType enid="3003" subsetOf="3001">
-            <enumeration value="1" />
-        </enumerationType>
-    </enumerationTypeList>
+    <setting uid="0312" refCID="03" refDID="80" enumerationType="0A02" access="readWrite" available="true"/>
+  </settingList>
+  <statusList uid="0400" access="read">
+    <status uid="0410" refCID="03" refDID="80" enumerationType="0A01" access="read" available="true"/>
+    <statusList uid="0420" access="read">
+      <status uid="0421" refCID="07" refDID="A5" access="read" available="true"/>
+    </statusList>
+  </statusList>
+  <commandList uid="0500" access="writeOnly">
+    <command uid="0510" refCID="01" refDID="00" access="writeOnly" available="true"/>
+  </commandList>
+  <eventList uid="0600">
+    <event uid="0610" refCID="03" refDID="80" enumerationType="0A03" level="warning" handling="decision"/>
+  </eventList>
+  <selectedProgram uid="0700" access="readWrite" fullOptionSet="true"/>
+  <activeProgram uid="0701" access="read" validate="false"/>
+  <protectionPort uid="0702" access="read" available="false"/>
 </device>`
 
-const featureMappingShort = `<?xml version="1.0" encoding="utf-8"?>
+const toasterMapping = `<?xml version="1.0" encoding="UTF-8"?>
 <featureMappingFile>
   <featureDescription>
-    <feature refUID="1001">Demo.Status.Alpha</feature>
-    <feature refUID="1002">Demo.Status.Door</feature>
-    <feature refUID="1005">Demo.Setting.Power</feature>
-    <feature refUID="1006">Demo.Setting.Beta</feature>
-    <feature refUID="1009">Demo.Event.One</feature>
-    <feature refUID="100A">Demo.Event.Two</feature>
-    <feature refUID="100B">Demo.Event.Three</feature>
-    <feature refUID="100D">Demo.Command.One</feature>
-    <feature refUID="1011">Demo.Option.One</feature>
-    <feature refUID="1015">Demo.Program.Alpha</feature>
-    <feature refUID="1019">Demo.Root.ActiveProgram</feature>
-    <feature refUID="101A">Demo.Root.SelectedProgram</feature>
-    <feature refUID="101B">Demo.Root.ProtectionPort</feature>
+    <feature refUID="0110">Muster.Toaster.Program.Bagel</feature>
+    <feature refUID="0210">Muster.Toaster.Option.TimeLeft</feature>
+    <feature refUID="0211">Muster.Toaster.Option.Browning</feature>
+    <feature refUID="0311">Muster.Toaster.Setting.CrumbTrayLight</feature>
+    <feature refUID="0312">Muster.Toaster.Setting.LiftHeight</feature>
+    <feature refUID="0410">Muster.Toaster.Status.Lift</feature>
+    <feature refUID="0421">Muster.Toaster.Status.SlotTemperature</feature>
+    <feature refUID="0510">Muster.Toaster.Command.Eject</feature>
+    <feature refUID="0610">Muster.Toaster.Event.CrumbTrayFull</feature>
+    <feature refUID="0700">Muster.Toaster.Root.Chosen</feature>
+    <feature refUID="0701">Muster.Toaster.Root.Running</feature>
+    <feature refUID="0702">Muster.Toaster.Root.Port</feature>
   </featureDescription>
-  <errorDescription>
-    <error refEID="2001">Demo.Error.One</error>
-  </errorDescription>
   <enumDescriptionList>
-    <enumDescription refENID="3001" enumKey="EventState">
-      <enumMember refValue="0">Off</enumMember>
-      <enumMember refValue="1">Present</enumMember>
-      <enumMember refValue="2">Confirmed</enumMember>
+    <enumDescription refENID="0A01" enumKey="Lift">
+      <enumMember refValue="0">Down</enumMember>
+      <enumMember refValue="1">Jammed</enumMember>
+      <enumMember refValue="5">Up</enumMember>
+      <enumMember refValue="9">Raised</enumMember>
     </enumDescription>
-    <enumDescription refENID="3002" enumKey="DoorState">
-      <enumMember refValue="0">Open</enumMember>
-      <enumMember refValue="1">Closed</enumMember>
+    <enumDescription refENID="0A03" enumKey="TrayState">
+      <enumMember refValue="0">Fine</enumMember>
+      <enumMember refValue="3">Full</enumMember>
     </enumDescription>
   </enumDescriptionList>
+  <errorDescription>
+    <error refEID="0E07">Muster.Toaster.Error.SlotBlocked</error>
+  </errorDescription>
 </featureMappingFile>`
 
 func mustParse(t *testing.T) *Description {
 	t.Helper()
-	d, err := ParseDescription([]byte(deviceDescriptionShort), []byte(featureMappingShort), nil)
+	d, err := ParseDescription([]byte(toasterDescription), []byte(toasterMapping), nil)
 	if err != nil {
 		t.Fatalf("ParseDescription: %v", err)
 	}
 	return d
 }
 
+func mustEntry(t *testing.T, d *Description, name string) *Entry {
+	t.Helper()
+	e, ok := d.ByName(name)
+	if !ok {
+		t.Fatalf("%s not parsed", name)
+	}
+	return e
+}
+
 func TestParseDeviceInfo(t *testing.T) {
+	want := DeviceInfo{Type: "Toaster", Brand: "Muster", Model: "T-800", Version: 7, Revision: 3}
+	if d := mustParse(t); d.Info != want {
+		t.Errorf("info = %+v, want %+v", d.Info, want)
+	}
+}
+
+// Every element is parsed, in whatever depth of lists, with the kind of its
+// element and the name of the mapping.
+func TestParseEveryKind(t *testing.T) {
+	want := map[int]struct {
+		kind EntryKind
+		leaf string
+	}{
+		0x0110: {KindProgram, "Program.Bagel"},
+		0x0210: {KindOption, "Option.TimeLeft"}, 0x0211: {KindOption, "Option.Browning"},
+		0x0311: {KindSetting, "Setting.CrumbTrayLight"}, 0x0312: {KindSetting, "Setting.LiftHeight"},
+		0x0410: {KindStatus, "Status.Lift"}, 0x0421: {KindStatus, "Status.SlotTemperature"},
+		0x0510: {KindCommand, "Command.Eject"},
+		0x0610: {KindEvent, "Event.CrumbTrayFull"},
+		0x0700: {KindSelectedProgram, "Root.Chosen"}, 0x0701: {KindActiveProgram, "Root.Running"},
+		0x0702: {KindProtectionPort, "Root.Port"},
+	}
 	d := mustParse(t)
-	if d.Info.Brand != "DemoBrand" || d.Info.Version != 2 {
-		t.Errorf("info = %+v", d.Info)
+	if len(d.Entries) != len(want) {
+		t.Errorf("%d entries, want %d", len(d.Entries), len(want))
+	}
+	for uid, w := range want {
+		e, ok := d.ByUID(uid)
+		if !ok {
+			t.Errorf("uid 0x%04X not parsed", uid)
+			continue
+		}
+		if e.Kind != w.kind || e.Name != "Muster.Toaster."+w.leaf {
+			t.Errorf("uid 0x%04X = %s %q, want %s %q", uid, e.Kind, e.Name, w.kind, w.leaf)
+		}
 	}
 }
 
 func TestParseEnumStatus(t *testing.T) {
+	e := mustEntry(t, mustParse(t), "Muster.Toaster.Status.Lift")
+	if e.ContentType != "enumeration" || e.ProtocolType != ProtocolInteger {
+		t.Errorf("types = %q/%q, want enumeration/Integer", e.ContentType, e.ProtocolType)
+	}
+	want := map[int]string{0: "Down", 1: "Jammed", 5: "Up", 9: "Raised"}
+	if !e.IsEnum() || !maps.Equal(e.Enumeration, want) {
+		t.Errorf("enumeration = %v, want %v", e.Enumeration, want)
+	}
+}
+
+// A subset has the names of the enumeration it is taken from.
+func TestParseEnumSubset(t *testing.T) {
 	d := mustParse(t)
-	e, ok := d.ByUID(0x1002)
-	if !ok {
-		t.Fatal("uid 0x1002 not found")
+	want := map[int]string{5: "Up", 9: "Raised"}
+	if got := d.Enumerations[0x0A02]; !maps.Equal(got, want) {
+		t.Errorf("subset = %v, want %v", got, want)
 	}
-	if e.Name != "Demo.Status.Door" {
-		t.Errorf("name = %q, want Demo.Status.Door", e.Name)
-	}
-	if e.ContentType != "enumeration" {
-		t.Errorf("contentType = %q, want enumeration", e.ContentType)
-	}
-	if e.ProtocolType != ProtocolInteger {
-		t.Errorf("protocolType = %q, want Integer", e.ProtocolType)
-	}
-	if !e.IsEnum() || e.Enumeration[0] != "Open" || e.Enumeration[1] != "Closed" {
-		t.Errorf("enumeration = %v, want {0:Open,1:Closed}", e.Enumeration)
+	if e := mustEntry(t, d, "Muster.Toaster.Setting.LiftHeight"); !maps.Equal(e.Enumeration, want) {
+		t.Errorf("enumeration of the setting = %v, want %v", e.Enumeration, want)
 	}
 }
 
 func TestParseBooleanSetting(t *testing.T) {
-	d := mustParse(t)
-	e, ok := d.ByName("Demo.Setting.Power")
-	if !ok {
-		t.Fatal("Demo.Setting.Power not found")
-	}
+	e := mustEntry(t, mustParse(t), "Muster.Toaster.Setting.CrumbTrayLight")
 	if e.ProtocolType != ProtocolBoolean || e.ContentType != "boolean" {
 		t.Errorf("types = %q/%q", e.ProtocolType, e.ContentType)
 	}
-	if e.Access != "readwrite" {
-		t.Errorf("access = %q, want readwrite", e.Access)
-	}
-	if !e.Writable() {
-		t.Error("Demo.Setting.Power should be writable")
-	}
-	if !e.HasMin || e.Min != 0 || !e.HasMax || e.Max != 10 || !e.HasStep || e.StepSize != 1 {
-		t.Errorf("min/max/step = %v/%v/%v", e.Min, e.Max, e.StepSize)
+	if e.Access != "readwrite" || !e.Writable() || e.Available || e.InitValue != "true" {
+		t.Errorf("setting = %+v", e)
 	}
 }
 
-func TestParseEnumSubset(t *testing.T) {
+func TestParseBounds(t *testing.T) {
 	d := mustParse(t)
-	subset, ok := d.Enumerations[0x3003]
-	if !ok {
-		t.Fatal("enid 0x3003 subset not built")
+	e := mustEntry(t, d, "Muster.Toaster.Option.Browning")
+	if !e.HasMin || e.Min != 5 || !e.HasMax || e.Max != 95 || !e.HasStep || e.StepSize != 5 {
+		t.Errorf("min/max/step = %v/%v/%v", e.Min, e.Max, e.StepSize)
 	}
-	if len(subset) != 1 || subset[1] != "Present" {
-		t.Errorf("subset = %v, want {1:Present}", subset)
+	if e := mustEntry(t, d, "Muster.Toaster.Option.TimeLeft"); e.HasMin || e.HasMax || e.HasStep {
+		t.Errorf("bounds without attributes: %+v", e)
 	}
-	// The event referencing 3003 must carry the subset enum.
-	e, _ := d.ByUID(0x100B)
-	if e.Enumeration[1] != "Present" || len(e.Enumeration) != 1 {
-		t.Errorf("event 0x100B enum = %v", e.Enumeration)
+}
+
+func TestParseEvent(t *testing.T) {
+	e := mustEntry(t, mustParse(t), "Muster.Toaster.Event.CrumbTrayFull")
+	if e.Level != "warning" || e.Handling != "decision" || e.Enumeration[3] != "Full" {
+		t.Errorf("event = %+v", e)
 	}
 }
 
 func TestParseProgram(t *testing.T) {
 	d := mustParse(t)
-	e, ok := d.ByUID(0x1015)
-	if !ok {
-		t.Fatal("program 0x1015 not found")
+	e := mustEntry(t, d, "Muster.Toaster.Program.Bagel")
+	if e.Execution != "startonly" {
+		t.Errorf("execution = %q, want startonly (lowercased)", e.Execution)
 	}
-	if e.Kind != KindProgram || e.Name != "Demo.Program.Alpha" {
-		t.Errorf("program = %+v", e)
+	want := []ProgramOption{
+		{RefUID: 0x0210, Access: "read", Available: true, LiveUpdate: true},
+		{RefUID: 0x0211, Access: "readwrite", Available: true, Default: true},
 	}
-	if e.Execution != "selectonly" {
-		t.Errorf("execution = %q, want selectonly (lowercased)", e.Execution)
+	if !slices.Equal(e.Options, want) {
+		t.Errorf("program options = %+v, want %+v", e.Options, want)
 	}
-	if len(e.Options) != 1 || e.Options[0].RefUID != 0x1011 || !e.Options[0].Default {
-		t.Errorf("program options = %+v", e.Options)
-	}
-}
-
-func TestParseNestedListsFlattened(t *testing.T) {
-	d := mustParse(t)
-	// 0x1001 and 0x1002 are in nested statusLists; 0x1006 in nested settingList.
-	for _, uid := range []int{0x1001, 0x1002, 0x1006, 0x100A, 0x100B} {
-		if _, ok := d.ByUID(uid); !ok {
-			t.Errorf("nested uid 0x%X not flattened", uid)
-		}
-	}
-}
-
-func TestParseSingleElements(t *testing.T) {
-	d := mustParse(t)
-	for _, name := range []string{"Demo.Root.ActiveProgram", "Demo.Root.SelectedProgram", "Demo.Root.ProtectionPort"} {
-		if _, ok := d.ByName(name); !ok {
-			t.Errorf("single element %q not parsed", name)
-		}
+	// The program roots name their programs by the last part of the name.
+	if e := mustEntry(t, d, "Muster.Toaster.Root.Running"); e.Enumeration[0x0110] != "Bagel" {
+		t.Errorf("active program enumeration = %v", e.Enumeration)
 	}
 }
 
@@ -216,7 +231,7 @@ func TestParseSkipsBadUID(t *testing.T) {
         <status access="read" refCID="01" uid="1001" />
       </statusList>
     </device>`
-	fm := `<featureMappingFile><featureDescription><feature refUID="1001">Demo.Status.Alpha</feature></featureDescription></featureMappingFile>`
+	fm := `<featureMappingFile><featureDescription><feature refUID="1001">Muster.Toaster.Status.Lift</feature></featureDescription></featureMappingFile>`
 	d, err := ParseDescription([]byte(broken), []byte(fm), nil)
 	if err != nil {
 		t.Fatalf("ParseDescription should tolerate bad element: %v", err)
@@ -230,12 +245,12 @@ func TestParseSkipsBadUID(t *testing.T) {
 }
 
 func TestParseUppercaseExecution(t *testing.T) {
-	// Live data sometimes arrives uppercased (#70); the parser lowercases.
+	// Some appliances send the value in capitals; the parser lowercases.
 	dd := `<?xml version="1.0"?><device>
       <description><type>X</type><brand>B</brand><model>M</model><version>1</version></description>
       <programGroup uid="000B"><program execution="SELECTANDSTART" uid="1015"/></programGroup>
     </device>`
-	fm := `<featureMappingFile><featureDescription><feature refUID="1015">Demo.Program.Alpha</feature></featureDescription></featureMappingFile>`
+	fm := `<featureMappingFile><featureDescription><feature refUID="1015">Muster.Toaster.Program.Bagel</feature></featureDescription></featureMappingFile>`
 	d, _ := ParseDescription([]byte(dd), []byte(fm), nil)
 	e, _ := d.ByUID(0x1015)
 	if e.Execution != "selectandstart" {

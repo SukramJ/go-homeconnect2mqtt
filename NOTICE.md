@@ -1,70 +1,56 @@
-# NOTICE — Attribution & Third-Party Licenses
+# Notices
 
-`go-homeconnect2mqtt` is licensed under the MIT License (see [LICENSE](LICENSE)).
-This file documents its relationship to other projects and the third-party
-material it includes or builds upon.
+go-homeconnect2mqtt is licensed under the MIT License (see [LICENSE](LICENSE)).
+Files with portions of another project name it in their copyright line;
+[docs/provenance.md](docs/provenance.md) states the rules.
 
-## Project relationship
+## Works with portions in this tree
 
-This is a new, standalone Go application of mixed lineage:
+### Home Assistant Core — Apache-2.0
 
-- The **local Home Connect protocol** (AES app-layer crypto, session/handshake,
-  XML profile parsing, entity model) is a **clean-room reimplementation** derived
-  from our own protocol specification in [`docs/`](docs/) — see the clean-room
-  note below.
-- The **integration concepts** (device→platform mapping, Home Assistant
-  discovery heuristics, onboarding, and the 8 resilience error classes FK-1…FK-8)
-  were **reimplemented in Go**, inspired by the Home Assistant integration listed
-  below (concepts/requirements, not code).
-- The **reusable infrastructure** (the pure-Go MQTT client, config loader,
-  Makefile/Dockerfile/CI, package layout and conventions) is **adapted from the
-  sister project `go-mtec2mqtt`**.
+Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0
+([text](licenses/Apache-2.0.txt)).
 
-## Acknowledgements
+- Source: <https://github.com/home-assistant/core>, the strings of the
+  integration `home_connect`, read in June 2026. Its licence file names no
+  holder; its `pyproject.toml` names the authors.
+- Portions: English names of features, their device classes and categories in
+  `mapping.yaml`; the names of the enumeration members that
+  `internal/i18n/catalog_gen.go` has labels for; both again in the recorded
+  discovery payloads under `internal/hass/testdata/`. The German names and
+  labels are written for this project.
 
-With thanks to the projects this work learned from:
+### homeconnect_local_hass — MIT
 
-| Project | Role | License |
-|---|---|---|
-| [`chris-mc1/homeconnect_websocket`](https://github.com/chris-mc1/homeconnect_websocket) | Protocol/crypto behaviour reference (clean-room — no code reused) | **None (all rights reserved)** |
-| [`chris-mc1/homeconnect_local_hass`](https://github.com/chris-mc1/homeconnect_local_hass) | Mapping / onboarding / resilience concepts (reimplemented) | MIT |
-| [`bruestel/homeconnect-profile-downloader`](https://github.com/bruestel/homeconnect-profile-downloader) | External tool to obtain the profile archive (output consumed only; **not** reimplemented) | MIT |
-| `SukramJ/go-mtec2mqtt` | Sister project: structure, conventions, reusable infrastructure | MIT |
-| `SukramJ/openccu-loom` | Origin of the pure-Go MQTT client, now the `sukramj.dev/go-mqtt` module | MIT |
+homeconnect_local_hass, Copyright 2025 chris_mc1, MIT
+([text](licenses/homeconnect_local_hass-MIT.txt)).
 
-## Clean-room statement (`homeconnect_websocket`)
+- Source: <https://github.com/chris-mc1/homeconnect_local_hass>, the
+  descriptions of its entities (`entity_descriptions/`).
+- Portions: the lists of features per appliance, with their platforms and
+  units, in `docs/04-device-mapping.md`.
 
-The upstream Python library `chris-mc1/homeconnect_websocket` carries **no license
-file**, which under default copyright means *all rights reserved*. Accordingly:
+## Other projects
 
-- **No source code, constants, structure, or test fixtures from it are copied or
-  ported verbatim.**
-- The Go implementation is written from the **language-neutral protocol
-  specification** in [`docs/01-protocol.md`](docs/01-protocol.md) and
-  [`docs/02-data-model.md`](docs/02-data-model.md), which describe protocol facts
-  (the AES/HMAC scheme, message format, error codes, type tables) rather than any
-  third-party expression. Code comments cite the spec section, not upstream files.
-- Protocol-level facts (error-code numbers, refCID type tables, feature-name
-  namespaces) originate from the Home Connect appliances/protocol themselves.
+Facts about the local protocol come in part from reading
+[homeconnect_websocket](https://github.com/chris-mc1/homeconnect_websocket);
+[docs/01-protocol.md](docs/01-protocol.md) says which. The
+[Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader)
+is a program of its own whose output this project reads.
 
-If the upstream author adds a permissive license (tracking issue #69), this
-section can be relaxed to a normal attribution.
+The layout of the project follows its sister project
+[go-mtec2mqtt](https://github.com/SukramJ/go-mtec2mqtt).
 
-## Bundled / dependency licenses
+## Modules in the binaries
 
-The pure-Go MQTT client is no longer vendored first-party code; it is
-consumed as an external dependency, `sukramj.dev/go-mqtt`, which
-keeps its original copyright ("OpenCCU-Loom authors", MIT).
-
-Go module dependencies (all permissive):
-
-| Module | License |
+| Module | Licence |
 |---|---|
+| `github.com/SukramJ/go-bridgeui` | MIT |
 | `github.com/coder/websocket` | ISC |
-| `sukramj.dev/go-ha-catalog` | MIT |
+| `golang.org/x/sync` | BSD-3-Clause |
+| `gopkg.in/yaml.v3` | MIT and Apache-2.0 |
+| `sukramj.dev/go-ha-catalog` | MIT, with data under Apache-2.0 |
 | `sukramj.dev/go-hamqtt` | MIT |
 | `sukramj.dev/go-mqtt` | MIT |
-| `golang.org/x/sync` | BSD-3-Clause |
-| `gopkg.in/yaml.v3` | MIT / Apache-2.0 |
 
-Run `make licenses` (go-licenses) to re-verify dependency licenses before a release.
+`make licenses` checks that no module has a copyleft licence.

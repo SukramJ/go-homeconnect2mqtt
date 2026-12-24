@@ -53,7 +53,7 @@ func TestLoadAppliesDefaults(t *testing.T) {
 	}
 }
 
-// TestMQTTQoSZeroSurvivesTheLoader is F9's pin one layer below where it was
+// TestMQTTQoSZeroSurvivesTheLoader pins QoS 0 one layer below where it was
 // pinned before, and the layer that actually defeated it.
 //
 // The translation point (internal/haplane/qos.go) has always mapped 0 to

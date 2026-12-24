@@ -197,8 +197,7 @@ func ResolveHaID(dc DeviceConfig, desc *Description) (string, HaIDSource, error)
 //
 // The name is the operator's. Since 0.15.0 it is in no MQTT topic any more
 // — the haId is the device segment — but it is still slugified into the
-// discovery config topic's node id and the device identifiers (F2 of
-// notes/adr0070-phase7-measurement.md), and the migration sweep still
+// discovery config topic's node id and the device identifiers, and the migration sweep still
 // rebuilds the topics an earlier release published under it. The rules
 // below are the ones those releases enforced, kept unchanged so a
 // devices.yaml that started before starts now.

@@ -156,7 +156,7 @@ func TestCuratedModeSkipsDisabled(t *testing.T) {
 	}
 }
 
-// TestSortLocalizedCollatesUmlauts is the part of F11 the catalogue
+// TestSortLocalizedCollatesUmlauts is the part of the order the catalogue
 // cannot exercise: no shipped German label happens to start with an
 // umlaut, so the fold that makes the ordering correct is invisible in the
 // golden files. A plain byte sort files every umlaut after "z", because

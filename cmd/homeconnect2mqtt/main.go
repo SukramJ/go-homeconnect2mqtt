@@ -196,7 +196,7 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	// Both StatusTopic and Layout are stated, and that IS the assertion:
 	// publisher.New fills an empty StatusTopic from the layout and refuses
 	// one that disagrees with it. Every discovery payload declares this
-	// same string as its bridge-level availability source (F1), so the two
+	// same string as its bridge-level availability source, so the two
 	// sides cannot drift — under `availability_mode: all` a typo would
 	// grey out the whole fleet with nothing on the wire naming the cause.
 	haLink := &haplane.Transport{}
@@ -418,7 +418,7 @@ func shutdownHAPlane(ctx context.Context, br discoveryStopper, plane *haplane.Pl
 // below the client's 20 s AckTimeout, so against a broker that stops
 // acknowledging it ends with context.DeadlineExceeded, never with
 // mqtt.ErrAckTimeout — and a deadline is neutral unless SlowPublish is set
-// (go-mqtt MQ-P4-api-140). See breakerSlowPublish.
+// . See breakerSlowPublish.
 func breakerConfig(logger *slog.Logger) mqtt.BreakerConfig {
 	return mqtt.BreakerConfig{
 		SlowPublish: breakerSlowPublish,
@@ -462,13 +462,13 @@ const breakerSlowPublish = 4 * time.Second
 // main.go and once in its test fixture, and dropping it from the
 // composition root was caught by nothing at all, because the fixture went
 // on stating the right thing while the daemon published into a tree it had
-// retracted nothing from (its PR #53's worst first-pass blind spot).
+// retracted nothing from (go-mtec2mqtt#53).
 //
 // Every field this daemon depends on is therefore stated HERE, once, and
 // asserted off this function. Note what is deliberately NOT stated:
 // publisher.Config.LegacyEntityTopics stays nil, which means the
 // five-segment publisher.LegacyTopicWithNodeID form alone — the form this
-// bridge's whole installed fleet is on, measured 687 of 687 at step 4.
+// bridge's whole installed fleet is on, measured 687 of 687.
 // Naming any form REPLACES that default rather than extending it, so the
 // well-meant addition of a second shape would silently stop retracting the
 // first. TestThePlaneStatesTheDefaultLegacyTopicForm reads that back off
@@ -597,7 +597,7 @@ func publishSize(client *mqtt.TCPClient, topic string, payload []byte, qos byte)
 // construction: the broker writes the same topic, the same payload and
 // the same guarantee the runtime's own AnnounceOnline/AnnounceOffline
 // use, and the same topic every discovery payload declares as its
-// bridge-level availability source (F1). A literal at this call site is
+// bridge-level availability source. A literal at this call site is
 // exactly how a will nobody reads gets configured — which is the defect
 // go-hamqtt's publisher package exists to stop reproducing, and which
 // this daemon had until F1.

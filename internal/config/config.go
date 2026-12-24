@@ -4,8 +4,7 @@
 // Package config loads, merges and validates the daemon configuration.
 //
 // Resolution order is YAML file -> HC2M_* environment overrides ->
-// defaults -> aggregated validation, mirroring the sister project
-// go-mtec2mqtt. The Config struct is intentionally flat and maps 1:1 to
+// defaults -> aggregated validation. The Config struct is intentionally flat and maps 1:1 to
 // the YAML keys so operators can reason about the file without nesting.
 package config
 
@@ -54,10 +53,9 @@ type Config struct {
 	// bare int cannot tell `MQTT_QOS: 0` from "the key is absent".
 	// applyDefaults filled the zero with 1, so the at-most-once level this
 	// daemon documents, offers in config-template.yaml and accepts in
-	// Validate could not be reached from a config file at all — F9 was
-	// fixed at the translation point (internal/haplane/qos.go) and
-	// defeated one layer below it, where every test that watched for it
-	// built a Config by hand instead of loading one.
+	// Validate could not be reached from a config file at all .
+	// A test has to load a file to see this; a Config built by hand does not
+	// show it.
 	//
 	// Since 0.15.0 it governs what lies OUTSIDE the convention's status and
 	// set functions: the discovery configs and their retractions, the

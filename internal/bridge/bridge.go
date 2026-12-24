@@ -326,8 +326,7 @@ func (b *Bridge) republishStatus(ctx context.Context) {
 // Assistant birth handler fires when HOME ASSISTANT restarts, which it also
 // does not. So a broker that came back without its retained store — a
 // restart without persistence, a failover to a fresh node — kept every
-// appliance's entities missing until the daemon itself was restarted. That
-// is go-mtec2mqtt's finding F2, and with one document per appliance instead
+// appliance's entities missing until the daemon itself was restarted. With one document per appliance instead
 // of 687 topics it costs the whole fleet at once rather than piecemeal.
 //
 // publisher.Runtime.Republish is deliberately NOT the mechanism. It re-sends

@@ -128,7 +128,7 @@ func (p *priorDocuments) record(rt *publisher.Runtime, nodeID string, live map[s
 // SIBLING INSTANCE, and it is reachable: two instances with different
 // MQTT_TOPIC roots, the same HASS_BASE_TOPIC and an appliance name in
 // common address the same document topic, because MQTT_TOPIC appears in
-// neither the prefix nor the node id (F8). Nothing in the topic can tell
+// neither the prefix nor the node id. Nothing in the topic can tell
 // them apart. [hass.Discovery.BundleComponents] therefore judges every
 // component by the payload rule the orphan sweep already uses, and a
 // component that is not provably ours never becomes prior state.

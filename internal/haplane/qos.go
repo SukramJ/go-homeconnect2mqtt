@@ -18,7 +18,7 @@ import (
 // and a struct literal that simply omitted the field would have upgraded
 // the whole installed base's delivery guarantee inside a migration step
 // whose purpose was something else — with a broker capture as the only
-// evidence. That is finding F9 of notes/adr0070-phase7-measurement.md.
+// evidence.
 //
 // [publisher.QoSAtMostOnce] is 0x80, deliberately outside the wire's 0-2
 // range, precisely so "unset" and "deliberately at most once" cannot be

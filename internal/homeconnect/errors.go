@@ -4,9 +4,8 @@
 // Package homeconnect implements the local Home Connect WebSocket
 // protocol: AES app-layer crypto and TLS-PSK transports, the message
 // session/handshake, the entity model and the reconnect state machine.
-// It is a clean-room implementation derived from the protocol
-// specification in docs/01-protocol.md and docs/02-data-model.md; comments
-// cite the relevant spec section rather than any third-party source.
+// It is written from the description of the protocol in docs/01-protocol.md
+// and docs/02-data-model.md, whose sections the comments cite.
 package homeconnect
 
 import (
@@ -17,8 +16,7 @@ import (
 // CryptoError signals a fatal desynchronisation of the AES stream:
 // an HMAC mismatch, a malformed frame or a padding/decode failure. The
 // rolling HMAC and CBC chains cannot recover in-stream (see
-// docs/01-protocol.md §3.4, the root cause of upstream bug #62), so the
-// only correct response is to close the socket and fully reconnect.
+// docs/01-protocol.md §3.4), so the only correct response is to close the socket and fully reconnect.
 type CryptoError struct {
 	Reason string
 	Err    error

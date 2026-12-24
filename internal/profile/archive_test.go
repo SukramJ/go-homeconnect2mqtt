@@ -65,14 +65,14 @@ const profileJSONAES = `{
   "brand": "BOSCH",
   "type": "Dishwasher",
   "vib": "SMV6ZCX01G",
-  "model": "DemoModel"
+  "model": "T-800"
 }`
 
 func TestParseArchiveBytes(t *testing.T) {
 	zipData := buildZip(t, map[string]string{
 		"0102030405.json":                  profileJSONAES,
-		"0102030405_DeviceDescription.xml": deviceDescriptionShort,
-		"0102030405_FeatureMapping.xml":    featureMappingShort,
+		"0102030405_DeviceDescription.xml": toasterDescription,
+		"0102030405_FeatureMapping.xml":    toasterMapping,
 	})
 	profiles, err := ParseArchiveBytes(zipData, nil)
 	if err != nil {
@@ -91,7 +91,7 @@ func TestParseArchiveBytes(t *testing.T) {
 	if p.DefaultHost() != "0102030405" {
 		t.Errorf("AES default host = %q", p.DefaultHost())
 	}
-	if _, ok := p.Description.ByName("Demo.Setting.Power"); !ok {
+	if _, ok := p.Description.ByName("Muster.Toaster.Setting.LiftHeight"); !ok {
 		t.Error("description not parsed from archive")
 	}
 	// The cached description carries the haId to the daemon, which uses it
@@ -155,8 +155,8 @@ func TestParseArchiveRejectsUnsafeHaID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			zipData := buildZip(t, map[string]string{
 				"bad.json": indexJSON(tc.haID),
-				"dd.xml":   deviceDescriptionShort,
-				"fm.xml":   featureMappingShort,
+				"dd.xml":   toasterDescription,
+				"fm.xml":   toasterMapping,
 			})
 			// The unsafe profile is skipped (lenient loading); with nothing
 			// left, the archive as a whole is invalid.
@@ -172,8 +172,8 @@ func TestParseArchiveSkipsUnsafeHaIDKeepsValid(t *testing.T) {
 	zipData := buildZip(t, map[string]string{
 		"bad.json":  indexJSON("../evil"),
 		"good.json": indexJSON("GOODDEVICE-01"),
-		"dd.xml":    deviceDescriptionShort,
-		"fm.xml":    featureMappingShort,
+		"dd.xml":    toasterDescription,
+		"fm.xml":    toasterMapping,
 	})
 	profiles, err := ParseArchiveBytes(zipData, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -187,8 +187,8 @@ func TestParseArchiveSkipsUnsafeHaIDKeepsValid(t *testing.T) {
 func TestParseArchiveZipBombEntry(t *testing.T) {
 	zipData := buildZipStored(t, map[string]string{
 		"0102030405.json":                  profileJSONAES,
-		"0102030405_DeviceDescription.xml": deviceDescriptionShort,
-		"0102030405_FeatureMapping.xml":    featureMappingShort,
+		"0102030405_DeviceDescription.xml": toasterDescription,
+		"0102030405_FeatureMapping.xml":    toasterMapping,
 		"huge.bin":                         strings.Repeat("\x00", maxEntrySize+1),
 	})
 	_, err := ParseArchiveBytes(zipData, slog.New(slog.DiscardHandler))
@@ -319,9 +319,9 @@ func TestDescriptionJSONRoundTrip(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	// Index must be rebuilt so lookups work after load.
-	e, ok := loaded.ByName("Demo.Setting.Power")
-	if !ok || e.UID != 0x1005 {
-		t.Errorf("round-trip lost entry Demo.Setting.Power")
+	e, ok := loaded.ByName("Muster.Toaster.Setting.LiftHeight")
+	if !ok || e.UID != 0x0312 {
+		t.Errorf("round-trip lost entry Muster.Toaster.Setting.LiftHeight")
 	}
 	if len(loaded.Entries) != len(d.Entries) {
 		t.Errorf("entry count changed: %d -> %d", len(d.Entries), len(loaded.Entries))
@@ -346,9 +346,9 @@ func TestRedact(t *testing.T) {
 	}
 }
 
-// TestValidateDeviceName is F2's confined half. The device name is the
-// operator's and goes into the topic tree twice, raw and slugified, with
-// nothing checking it until now.
+// TestValidateDeviceName is about names. The device name is the
+// operator's and is slugified into the identifiers of discovery; the rules are
+// at validateDeviceName.
 func TestValidateDeviceName(t *testing.T) {
 	t.Parallel()
 	accept := []string{

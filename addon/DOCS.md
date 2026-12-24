@@ -12,8 +12,8 @@ For a standard Home Assistant install with the Mosquitto broker:
    - `name` — the appliance's name in Home Assistant.
    - `host` — the appliance's **LAN IP** (mDNS usually does not work from inside
      the container, so set an explicit IP).
-   - `haid` — the appliance haId (in the ZIP's `<serial>.json` and the parse
-     log). It is the device segment of every MQTT topic, and it auto-fills
+   - `haid` — the appliance haId (in the parse log, and as `haId` in
+     the ZIP's `.json`). It is the device segment of every MQTT topic, and it auto-fills
      `connection_type`, `psk64`/`iv64` and the description from the matching
      ZIP. You can still set any of those explicitly to override.
 3. Leave **`mqtt_server` empty** — the add-on auto-connects to the Home

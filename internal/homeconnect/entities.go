@@ -106,7 +106,7 @@ func (e *Entity) ValueRaw() any {
 }
 
 // Value returns the display value: the enum name when applicable, else the
-// raw value. An enum miss returns the raw value rather than failing (#56).
+// raw value. An enum miss returns the raw value rather than failing (FK-6).
 func (e *Entity) Value() any {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -185,7 +185,7 @@ func (e *Entity) update(item map[string]any) {
 			e.hasStep, e.stepSize = true, f
 		}
 	}
-	// Live execution often arrives uppercased (#70): always lowercase.
+	// Live execution often arrives uppercased (FK-6): always lowercase.
 	if v, ok := item["execution"]; ok {
 		if s, ok := v.(string); ok {
 			e.execution = strings.ToLower(s)
@@ -195,7 +195,7 @@ func (e *Entity) update(item map[string]any) {
 
 // resolveWriteValue maps a user-supplied value to the raw value to send.
 // Enum names are resolved case-insensitively; floats with an integer step
-// are written as integers (#68).
+// are written as integers (docs/05-resilience.md FK-6).
 func (e *Entity) resolveWriteValue(v any) (any, error) {
 	if e.Desc.IsEnum() {
 		if s, ok := v.(string); ok {
@@ -223,7 +223,7 @@ func (e *Entity) resolveWriteValue(v any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("homeconnect: value %v is not a number", v)
 		}
-		// Float setting with integer step expects an int on the wire (#68).
+		// Float setting with integer step expects an int on the wire (docs/05-resilience.md FK-6).
 		if e.hasStep && e.stepSize == 1 && f == float64(int64(f)) {
 			return int64(f), nil
 		}

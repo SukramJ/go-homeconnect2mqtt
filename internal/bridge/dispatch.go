@@ -12,7 +12,7 @@ import (
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
 )
 
-// Dispatch errors, mapped to the web error taxonomy (docs/09 §5).
+// Dispatch errors, mapped to the web error taxonomy (docs/08 §5).
 var (
 	ErrDeviceNotFound  = errors.New("device_not_found")
 	ErrFeatureNotFound = errors.New("feature_not_found")
@@ -31,7 +31,7 @@ func (b *Bridge) deviceByName(name string) (*Device, bool) {
 
 // Dispatch performs a synchronous write for the web API. It mirrors the
 // MQTT command routing (handleSet) but returns a typed error so the HTTP
-// layer can map it to the correct status (docs/09 §5).
+// layer can map it to the correct status (docs/08 §5).
 func (b *Bridge) Dispatch(ctx context.Context, device, feature string, value any) error {
 	d, ok := b.deviceByName(device)
 	if !ok {

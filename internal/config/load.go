@@ -23,7 +23,7 @@ type Env interface {
 	// LookupEnv mirrors os.LookupEnv.
 	LookupEnv(key string) (string, bool)
 	// Environ returns all KEY=VALUE pairs the daemon should consider
-	// when applying MTEC_* overrides. Implementations may filter.
+	// when applying HC2M_* overrides. Implementations may filter.
 	Environ() []string
 }
 
@@ -36,7 +36,7 @@ func (OSEnv) LookupEnv(key string) (string, bool) { return os.LookupEnv(key) }
 // Environ implements Env.
 func (OSEnv) Environ() []string { return os.Environ() }
 
-// Load reads a config from r, applies MTEC_* overrides from env, fills
+// Load reads a config from r, applies HC2M_* overrides from env, fills
 // defaults, and validates the result. Returns a fully usable Config or
 // the first error encountered (parse errors short-circuit; validation
 // errors are aggregated — see [ValidationError]).
@@ -106,9 +106,7 @@ func LoadFile(path string, env Env) (*Config, error) {
 // ~/.config) and returns the first config.yaml that exists. Returns
 // (path, true) on hit, ("", false) when no candidate was found.
 //
-// Mirrors init_config in aiomtec2mqtt/config.py — same paths, same
-// precedence, so an existing user install can swap binaries without
-// moving files.
+// The sister bridges search in the same order.
 func Locate(env Env) (string, bool) {
 	if env == nil {
 		env = OSEnv{}
@@ -141,10 +139,10 @@ func Locate(env Env) (string, bool) {
 	return "", false
 }
 
-// applyEnvOverrides walks every MTEC_<KEY>=value pair in env and sets
+// applyEnvOverrides walks every HC2M_<KEY>=value pair in env and sets
 // raw[KEY] = coerced(value). The raw map is mutated in place.
 //
-// Coercion order matches the Python helper _coerce_env_value:
+// A value is coerced in this order:
 //
 //  1. "true"/"false" (case-insensitive) → bool
 //  2. parseable as int → int

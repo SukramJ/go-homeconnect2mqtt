@@ -202,7 +202,8 @@ func (a *Appliance) applyItem(item map[string]any) {
 }
 
 // WriteValue normalises and writes a single feature value (uid resolved by
-// the bridge). The full device-specific start paths are layered on in P7.
+// the bridge). A hood fan stage takes the path of
+// writeHoodVentingLevel; programs are started by StartProgram.
 func (a *Appliance) WriteValue(ctx context.Context, uid int, value any) error {
 	a.mu.RLock()
 	e, ok := a.byUID[uid]
@@ -246,7 +247,7 @@ const (
 // VentingLevel enumeration of the profile; a stage above 0 it does not list
 // is refused before anything is sent, even without a Venting program.
 // The stage the enumeration names FanOff is sent as DELETE /ro/activeProgram
-// instead (docs/05-resilience.md FK-4 item 4, #386): on a DWK87FN60/03 the
+// instead (docs/05-resilience.md FK-4 item 4): on a DWK87FN60/03 the
 // /ro/values write left the fan running (reporter, #93); the DELETE is
 // untested on hardware.
 // handled is false when the write is not a hood fan stage (appliance type
@@ -355,7 +356,7 @@ func (a *Appliance) StartProgram(ctx context.Context, programUID int, options []
 }
 
 // StopActiveProgram clears the active program via DELETE /ro/activeProgram,
-// the path a hood fan-off requires (#386).
+// the path of a hood fan-off (docs/05-resilience.md FK-4 item 4).
 func (a *Appliance) StopActiveProgram(ctx context.Context) (*Message, error) {
 	return a.session.SendRaw(ctx, &Message{Resource: "/ro/activeProgram", Action: ActionDelete})
 }

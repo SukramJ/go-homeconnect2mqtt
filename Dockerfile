@@ -43,7 +43,8 @@ RUN apk add --no-cache libssl3 libcrypto3 ca-certificates && \
     adduser -S -D -H -u 65532 -G nonroot -h /home/nonroot nonroot
 WORKDIR /app
 COPY --from=builder /out/homeconnect2mqtt /out/hc-util /app/
-COPY --from=builder /src/config-template.yaml /src/devices-template.yaml /src/mapping.yaml /app/
+COPY --from=builder /src/config-template.yaml /src/devices-template.yaml /src/mapping.yaml /src/LICENSE /src/NOTICE.md /app/
+COPY --from=builder /src/licenses /app/licenses
 VOLUME ["/config"]
 ENV XDG_CONFIG_HOME=/config
 EXPOSE 8080

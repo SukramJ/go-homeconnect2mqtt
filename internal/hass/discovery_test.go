@@ -206,7 +206,7 @@ type fakeEnricher struct{}
 
 // DeviceClass returns a class Home Assistant's sensor platform actually
 // declares. It used to return "custom_class", which it does not: sensor was
-// treated as an open vocabulary (F13) and any string was published, so the
+// treated as an open vocabulary and any string was published, so the
 // entity was dropped by Home Assistant during schema validation, silently.
 // The refusal path is covered by TestEnrichmentOverrideIsRefusedWhenThe
 // PlatformDoesNotDeclareIt below.
@@ -252,7 +252,7 @@ func TestEnrichmentOverride(t *testing.T) {
 	}
 }
 
-// TestEnrichmentOverrideIsRefusedWhenThePlatformDoesNotDeclareIt is F13 as a
+// TestEnrichmentOverrideIsRefusedWhenThePlatformDoesNotDeclareIt is the rule as a
 // unit test, independent of the shipped catalogue and of the pin fixture:
 // an operator override naming a class the target platform does not declare
 // must not reach the payload, because Home Assistant would then drop the
@@ -280,7 +280,7 @@ func TestEnrichmentOverrideIsRefusedWhenThePlatformDoesNotDeclareIt(t *testing.T
 		t.Error("the entity itself was dropped; the refusal must drop the KEY, not the entity")
 	}
 	// The refusal falls back to the HEURISTIC class rather than clearing the
-	// key, which is what keeps an enum sensor's options list (F13's rider).
+	// key, which is what keeps an enum sensor's options list.
 	if p["device_class"] != deviceClassEnum {
 		t.Errorf("device_class = %v, want %q: a refused override leaves the heuristic in place",
 			p["device_class"], deviceClassEnum)

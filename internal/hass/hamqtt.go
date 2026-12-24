@@ -21,12 +21,10 @@ import (
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
 )
 
-// This file was ADR 0070 phase 7, step 4: a SECOND rendering path, built on
-// sukramj.dev/go-hamqtt, that produces the same bytes the hand-built
-// map[string]any path in payload.go and discovery.go produces — and
-// published none of them. At step 6 one of its two entry points became the
-// production one: BundleFor renders the device document this daemon now
-// publishes, and hamqttComponents stays what it always was, the per-entity
+// This file is a SECOND rendering path, built on sukramj.dev/go-hamqtt, that
+// produces the same bytes the hand-built map[string]any path in payload.go and
+// discovery.go produces. BundleFor renders the device document this daemon
+// publishes, and hamqttComponents is the per-entity
 // rendering nothing publishes and everything is compared against.
 //
 // That division is the point rather than a leftover. The five pinned files
@@ -68,7 +66,7 @@ const hamqttOriginName = "go-homeconnect2mqtt"
 // Layout is this daemon's MQTT topic schema expressed as a
 // go-hamqtt topic.Layout. Every method delegates to internal/layout, so the
 // library path and the daemon's own publish path cannot disagree about a
-// topic — that is F3's fix carried forward rather than re-implemented, and
+// topic — and
 // TestHamqttLayoutAgreesWithTheDaemonsOwnBuilders asserts it builder against
 // builder rather than through the goldens.
 //
@@ -93,7 +91,7 @@ const hamqttOriginName = "go-homeconnect2mqtt"
 //
 //   - Address is model.Device.UID(), i.e. "homeconnect_geschirrspuler" —
 //     the identity string, derived from the operator's device name. The
-//     topic segment is the haId, a different string on purpose (F2): a
+//     topic segment is the haId, a different string on purpose: a
 //     layout that read Address would move every topic whenever the device
 //     was renamed, which is what 0.15.0 stopped.
 //   - Channel and Bucket have no counterpart in this tree at all: a Home
@@ -160,12 +158,10 @@ func (l Layout) Maintenance(item ...string) string {
 // registries on. All three override StdContext's defaults, and all three
 // call this bridge's own slugify.
 //
-// That is F10, decided in writing at step 2 and not reopened here: 0 of 686
+// The two slugs differ: 0 of 686
 // feature names differ between slugify and topic.Slug, but 5 of 7
 // device-name probes do — "Geschirrspüler" slugs to "geschirrspuler" here
-// and "geschirrspueler" there. The library's transliteration is the more
-// correct one (it is what Home Assistant's own slugify does) and it is
-// unusable, because the device slug is embedded in the node id, in
+// and "geschirrspueler" there. The library's is unusable here, because the device slug is embedded in the node id, in
 // device.identifiers[0] and in the device half of both unique_id and
 // default_entity_id, and Home Assistant has a migration path for none of
 // them.
@@ -235,7 +231,7 @@ func hamqttDevice(device string, info profile.DeviceInfo) *model.Device {
 // haId because that is the topic segment; Address carries the device's
 // identity because model.Slot.Valid requires one and because
 // discovery.DeviceSlot rebuilds it from the device when it resolves
-// model.LevelDevice. The two are different strings on purpose (F2).
+// model.LevelDevice. The two are different strings on purpose.
 func hamqttSlot(dev *model.Device, haID string, path ...string) model.Slot {
 	return model.Slot{
 		Scope:   []string{haID},
@@ -294,7 +290,7 @@ func (d *Discovery) describe(e *homeconnect.Entity, platform string) *model.Desc
 }
 
 // enrichDescription is applyEnrichment against a Description instead of a map,
-// including its refusal of a device_class the platform does not declare (F13)
+// including its refusal of a device_class the platform does not declare
 // and of an entity_category the platform does not accept.
 func (d *Discovery) enrichDescription(e *homeconnect.Entity, desc *model.Description, platform string) {
 	if d.enrich == nil || e.Name() == "" {
@@ -343,7 +339,7 @@ func (d *Discovery) enrichDescription(e *homeconnect.Entity, desc *model.Descrip
 // still shows and sends labels while the wire carries tokens.
 //
 // The codes are ordered by their labels, in the display language, which is
-// the order localizeOptions gives the labels themselves (F11): the
+// the order localizeOptions gives the labels themselves: the
 // `options` list Home Assistant shows is unchanged by the move.
 func (d *Discovery) localizeDescriptionOptions(desc *model.Description) {
 	if desc.Options == nil {
@@ -519,7 +515,7 @@ func hamqttBindings(e *homeconnect.Entity, platform string, slot model.Slot) []m
 }
 
 // hamqttProgramControls is publishProgramControls as entities. The three
-// deliberate differences from a command-derived button (F6) survive
+// deliberate differences from a command-derived button survive
 // unchanged: payload_press "PRESS", no entity_category, no
 // enabled_by_default.
 func (d *Discovery) hamqttProgramControls(haID string, dev *model.Device, entities []*homeconnect.Entity) []model.Entity {
@@ -573,15 +569,14 @@ type hamqttRow struct {
 }
 
 // hamqttComponents renders the per-entity form — the form this bridge's
-// installed fleet WAS on, and which step 6 retracts — for every entity of
+// installed fleet WAS on, and which the document replaces — for every entity of
 // one device. Nothing publishes it: it exists so the document's components
 // can be compared against the pins entity by entity.
 //
 // The topic is built by publisher.EntityConfigTopic, the library's own
 // renderer for the five-segment form, from the library's own NodeID. That is
 // deliberate: configTopic in discovery.go composes the same string by hand,
-// and the whole point of step 4 is to find out whether the library agrees
-// with it rather than to assume so.
+// and a test compares the two.
 func (d *Discovery) hamqttComponents(device, haID string, info profile.DeviceInfo, entities []*homeconnect.Entity) ([]hamqttRow, error) {
 	dev, ents, _ := d.hamqttModel(device, haID, info, entities)
 	ctx := d.hamqttContext()
@@ -611,8 +606,8 @@ func (d *Discovery) hamqttComponents(device, haID string, info profile.DeviceInf
 // at <prefix>/device/<node id>/config instead of 687 topics.
 //
 // It shares hamqttModel with the per-entity path rather than deriving the
-// component set a second time, which is what makes the byte-equality proof
-// of step 4 carry over: the components inside this document are the
+// component set a second time, so the byte equality of the
+// one holds for the other: the components inside this document are the
 // payloads pinned in testdata/, minus the four keys a document hoists to
 // its own level (`device`, `origin`, `availability`, `availability_mode`)
 // and plus the `platform` the per-entity form carried in its topic.

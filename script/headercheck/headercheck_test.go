@@ -36,7 +36,7 @@ import (
 const (
 	root     = "../.."
 	dir      = "script/headercheck/"
-	notices  = "THIRD-PARTY-NOTICES.md"
+	notices  = "NOTICE.md"
 	spdx     = "SPDX-License-Identifier: MIT"
 	portions = " Portions derived from "
 	// worksHeading opens the part of the notices page that lists the works.
