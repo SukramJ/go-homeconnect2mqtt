@@ -20,3 +20,5 @@ coverage.out
 /.idea/
 /go.work
 /go.work.sum
+.DS_Store
+.claude/settings.local.json
