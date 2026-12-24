@@ -5,6 +5,8 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-24
+
 ### Changed
 
 - The heads of the files name "The go-homeconnect2mqtt Authors" (`AUTHORS`), and
@@ -15,6 +17,10 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   resilience, the architecture and the web API are written anew and say what the
   bridge does. An entry in `devices.yaml` needs a `host`; `manual_host` has no
   effect.
+- Library updates: go-bridgeui v0.7.1: a diagnostic report that could not be
+  written to disk opens all the same, and the page gives the right advice for a
+  command the bridge cannot route and for a finished recording;
+  go-hamqtt v0.45.1, go-ha-catalog v0.6.2, go-mqtt v1.9.2.
 
 ### Fixed
 

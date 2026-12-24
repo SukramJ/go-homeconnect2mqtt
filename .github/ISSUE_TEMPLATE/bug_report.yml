@@ -61,7 +61,7 @@ body:
       required: true
     attributes:
       label: go-homeconnect2mqtt version
-      placeholder: 0.24.0
+      placeholder: 0.25.0
       description: >-
         `homeconnect2mqtt --version`, the add-on version in Home Assistant, or the `starting`
         line at the start of the log.
