@@ -901,7 +901,7 @@ func TestTheBirthHandlerAndTheReconnectHookShareOnePass(t *testing.T) {
 //
 // publishDiscovery tests the same flag, so removing it from
 // republishDiscovery alone changes no published byte and survived the
-// suite — a third unnamed masking pair of the M6/M7 shape. The two are NOT
+// suite — each check hides the absence of the other. The two are NOT
 // equivalent, though, and the difference is ORDER: republishDiscovery
 // reads the flag BEFORE it waits on `started`, and publishDiscovery can
 // only read it after. A shutdown that arrives before Run has finished the

@@ -454,7 +454,7 @@ var refusedOverrides = map[string]string{
 }
 
 // TestHamqttPayloadsPassDiscoveryValidate runs every rendered per-entity
-// body through the library's schema validator .
+// body through the library's schema validator.
 //
 // 687 of 687 are accepted in all four configurations. Before the enrichment
 // step refused classes, 11 were not in the three enriched ones. Nothing may be refused, and the count is asserted rather
@@ -572,7 +572,7 @@ func TestEveryRefusedOverrideIsDroppedAndNothingElseMoves(t *testing.T) {
 // this test called that "the only legal resolution". It was not: a
 // `battery` sensor is numeric to Home Assistant, which raises "has the
 // non-numeric value" on every state an enumeration publishes
-// (sensor/__init__.py:719-745). The entity existed and never showed a
+// (sensor/__init__.py:719-745 in 2026.10.0). The entity existed and never showed a
 // value. TestEveryTemplateRendersAStateItsPlatformAccepts in internal/bridge
 // is what found it. The legal resolution is the enumeration's own: device
 // class `enum`, with its options.

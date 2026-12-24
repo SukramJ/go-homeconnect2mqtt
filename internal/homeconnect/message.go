@@ -43,8 +43,8 @@ type Message struct {
 }
 
 // rawMessage mirrors Message but keeps the numeric fields as raw JSON so
-// the defensive decoder can accept both numbers and quoted strings (some
-// appliances send sID/msgID/version as strings).
+// the decoder can accept both numbers and quoted strings for sID, msgID and
+// version.
 type rawMessage struct {
 	SID      json.RawMessage `json:"sID"`
 	MsgID    json.RawMessage `json:"msgID"`

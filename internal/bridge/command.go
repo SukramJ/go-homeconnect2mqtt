@@ -128,7 +128,7 @@ func (b *Bridge) commandConfig(ctx context.Context) publisher.CommandConfig {
 		DeliverRetained: false,
 		// Stated because shutdown relies on the drain (see stopCommands):
 		// since go-hamqtt v0.42.0 Stop runs accepted commands only within
-		// this budget, on its own clock, and discards what has not started
+		// this budget, on its own clock, and discards what has not started.
 		// It is the drain bound this daemon
 		// already chose; a running handler is never abandoned.
 		StopDrain: commandDrainTimeout,
@@ -412,8 +412,7 @@ func (b *Bridge) handleProgramControl(parent context.Context, d *Device, rel str
 }
 
 // startSelectedProgram starts the program currently chosen in the
-// selected-program select (the appliances expose no start command; we post the
-// selected program to /ro/activeProgram via the device's start strategy).
+// selected-program select, on the path startStrategy picks for the device.
 func (b *Bridge) startSelectedProgram(ctx context.Context, d *Device, req setRequest) {
 	sp, ok := d.app.EntityByName("BSH.Common.Root.SelectedProgram")
 	if !ok {
@@ -505,8 +504,9 @@ func progNorm(s string) string {
 	return b.String()
 }
 
-// startStrategy picks the start path for a device: hobs need the direct
-// selectedProgram post; everything else uses the standard activeProgram.
+// startStrategy picks the start path for a device: a hob gets the
+// program posted to selectedProgram, a device with the command StartProgram
+// gets that command, every other one a post to activeProgram.
 func (b *Bridge) startStrategy(d *Device) homeconnect.ProgramStartStrategy {
 	if strings.EqualFold(d.app.Info().Type, "Hob") || strings.EqualFold(d.app.Info().Type, "Cooktop") {
 		return homeconnect.StartHob

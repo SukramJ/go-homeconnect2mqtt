@@ -583,12 +583,9 @@ func TestPacketSizeIsARealPublishOnTheWire(t *testing.T) {
 	})
 }
 
-// TestPacketSizeCountsTheTopicAndTheOverheadSeparately splits M4.
-//
-// "PacketSize forgets the topic AND the overhead" was recorded as one
-// caught mutation, and it was two: either term alone still leaves the
-// result larger than the payload, which is all the boundary test asked.
-// Each term is now asserted by the difference only it can explain — the
+// TestPacketSizeCountsTheTopicAndTheOverheadSeparately checks the two
+// terms apart: either one alone still leaves the result larger than the
+// payload, which is all the boundary test asks. Each term is asserted by the difference only it can explain — the
 // topic by growing the topic, the overhead by the floor above.
 func TestPacketSizeCountsTheTopicAndTheOverheadSeparately(t *testing.T) {
 	t.Parallel()

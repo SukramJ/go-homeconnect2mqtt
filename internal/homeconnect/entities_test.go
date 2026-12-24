@@ -11,7 +11,7 @@ import (
 
 func enumEntry() *profile.Entry {
 	return &profile.Entry{
-		UID: 0x1002, Name: "BSH.Common.Status.OperationState", Kind: profile.KindStatus,
+		UID: 0x0220, Name: "BSH.Common.Status.OperationState", Kind: profile.KindStatus,
 		ProtocolType: profile.ProtocolInteger, Access: "read", Available: true,
 		Enumeration: map[int]string{0: "Inactive", 3: "Run", 5: "Finished"},
 	}

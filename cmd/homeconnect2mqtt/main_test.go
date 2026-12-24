@@ -317,8 +317,7 @@ func TestHATransportKeepsTheAvailabilityMarkersOffTheBreaker(t *testing.T) {
 	// test that supplies its own constant cannot see the two halves of the
 	// composition root drift apart, and they did: this file's own const
 	// meant appending "/x" to serve()'s second spelling of the topic
-	// survived the whole suite. #44 caught that once as M41 and it came
-	// back one line away.
+	// survived the whole suite.
 	cfg := &config.Config{MQTTServer: "tcp://b:1883", MQTTTopic: "homeconnect", HASSBaseTopic: "homeassistant", MQTTQoS: new(1)}
 	plane := haplane.New(&haplane.Transport{}, haPlaneConfig(cfg, testInstance(cfg), nil, nil, slog.New(slog.DiscardHandler)))
 	status := plane.StatusTopic()
@@ -358,12 +357,10 @@ func TestHATransportKeepsTheAvailabilityMarkersOffTheBreaker(t *testing.T) {
 // TestThePlaneConfigStatesEveryFieldTheMigrationDependsOn drives the
 // composition root's own value.
 //
-// This is the blind-spot shape the sibling project's migration shipped with:
-// a value spelled once in main.go and once in a test fixture, with nothing
-// comparing them. Dropping publisher.Config.LegacyEntityTopics from
-// go-mtec2mqtt's composition root was caught by NOTHING, because its
-// fixture went on stating the right thing while the daemon published a
-// device document into a tree it had retracted none of.
+// A value that is written once in main.go and once in a test fixture is not
+// tested by that fixture: with publisher.Config.LegacyEntityTopics missing in
+// main.go only, the other tests would pass while the daemon published a
+// device document beside per-entity configs it never retracted.
 //
 // So every field the device-document migration depends on is read back off
 // haPlaneConfig here, and the two that decide whether the migration works

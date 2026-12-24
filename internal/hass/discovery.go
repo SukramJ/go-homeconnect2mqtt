@@ -332,9 +332,9 @@ func (d *Discovery) PublishDevice(ctx context.Context, device string, info profi
 }
 
 // publishProgramControls emits synthetic Start/Stop buttons for appliances that
-// run programs. The appliances expose no start command of their own, so the user
-// stages a program with the selected-program select and then presses Start
-// (which posts the selected program to /ro/activeProgram); Stop aborts it.
+// run programs. The user chooses a program with the selected-program select
+// and then presses Start, which starts it on the path that fits the appliance
+// (docs/05-resilience.md FK-4); Stop aborts it.
 //
 // The payload shares basePayload and sanitizeForPlatform with the
 // feature-derived entities. Three things stay deliberately different,
@@ -600,8 +600,8 @@ func (d *Discovery) publishBundle(ctx context.Context, device string, b *discove
 //
 // # What Home Assistant refuses whole, and what it refuses per entity
 //
-// Home Assistant validates a device document as a whole against
-// DEVICE_DISCOVERY_SCHEMA (components/mqtt/discovery.py:304-313): the device
+// Home Assistant (line numbers of 2026.10.0) validates a device document as
+// a whole against DEVICE_DISCOVERY_SCHEMA (components/mqtt/discovery.py:304-313): the device
 // block, the origin, the availability keys, and for each component only its
 // `platform` (one of SUPPORTED_COMPONENTS) and, unless it is a removal, its
 // `unique_id` (components/mqtt/schemas.py:199-227). A failure there drops

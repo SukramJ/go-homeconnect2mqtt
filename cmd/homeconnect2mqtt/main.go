@@ -351,8 +351,8 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 // second time is how the two come apart — and when they do, the
 // availability markers silently rejoin the circuit breaker, a drop opens
 // it, the reconnect's first act is refused with ErrCircuitOpen, and every
-// entity sits unavailable under `availability_mode: all`. #44 caught
-// exactly that as M41 and it came back one line away.
+// entity sits unavailable under `availability_mode: all`. That
+// has happened once (#44).
 func haPlaneTransport(plane *haplane.Plane, breaker mqtt.Publisher, client mqtt.Client) publisher.Transport {
 	return haTransport(plane.StatusTopic(), breaker, client)
 }
@@ -417,8 +417,8 @@ func shutdownHAPlane(ctx context.Context, br discoveryStopper, plane *haplane.Pl
 // publish runs under a 5 s deadline (internal/bridge publishTimeout),
 // below the client's 20 s AckTimeout, so against a broker that stops
 // acknowledging it ends with context.DeadlineExceeded, never with
-// mqtt.ErrAckTimeout — and a deadline is neutral unless SlowPublish is set
-// . See breakerSlowPublish.
+// mqtt.ErrAckTimeout — and a deadline is neutral unless SlowPublish is set.
+// See breakerSlowPublish.
 func breakerConfig(logger *slog.Logger) mqtt.BreakerConfig {
 	return mqtt.BreakerConfig{
 		SlowPublish: breakerSlowPublish,
@@ -468,7 +468,7 @@ const breakerSlowPublish = 4 * time.Second
 // asserted off this function. Note what is deliberately NOT stated:
 // publisher.Config.LegacyEntityTopics stays nil, which means the
 // five-segment publisher.LegacyTopicWithNodeID form alone — the form this
-// bridge's whole installed fleet is on, measured 687 of 687.
+// bridge publishes, 687 of 687 on the test appliance.
 // Naming any form REPLACES that default rather than extending it, so the
 // well-meant addition of a second shape would silently stop retracting the
 // first. TestThePlaneStatesTheDefaultLegacyTopicForm reads that back off
@@ -600,7 +600,7 @@ func publishSize(client *mqtt.TCPClient, topic string, payload []byte, qos byte)
 // bridge-level availability source. A literal at this call site is
 // exactly how a will nobody reads gets configured — which is the defect
 // go-hamqtt's publisher package exists to stop reproducing, and which
-// this daemon had until F1.
+// this daemon had before 0.15.0.
 //
 // It also builds the TLS configuration, at start rather than at the first
 // dial, so an unreadable or unusable MQTT_TLS_CA stops the daemon with an

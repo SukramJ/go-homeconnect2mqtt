@@ -9,7 +9,7 @@ package state
 import "time"
 
 // Feature is the canonical representation of one device feature, shared by
-// the REST API and SSE value events (docs/08 §2.1).
+// the REST API and the store's value events (docs/08 §2.1).
 type Feature struct {
 	Feature      string `json:"feature"`
 	Topic        string `json:"topic"`
@@ -56,7 +56,7 @@ type DeviceDetail struct {
 	Features []Feature      `json:"features"`
 }
 
-// Snapshot is a consistent copy of the whole store for the API/SSE.
+// Snapshot is a consistent copy of the headers of all devices.
 type Snapshot struct {
 	Devices []DeviceSummary `json:"devices"`
 }
@@ -75,10 +75,13 @@ type Health struct {
 	Devices []HealthDevice `json:"devices"`
 }
 
-// EventType enumerates the SSE event kinds (docs/08 §4).
+// EventType is the kind of a change the store reports to its subscribers.
+// The web adapter only takes it as the signal that something changed; what
+// the browser gets is in docs/08 §4.
 type EventType string
 
-// SSE event types.
+// Kinds of events. The store sends EventValue and EventConnection; the other
+// two are not used.
 const (
 	EventSnapshot   EventType = "snapshot"
 	EventValue      EventType = "value"
@@ -86,7 +89,7 @@ const (
 	EventHealth     EventType = "health"
 )
 
-// Event is a single SSE event.
+// Event is one change reported to a subscriber.
 type Event struct {
 	Type EventType
 	Data any

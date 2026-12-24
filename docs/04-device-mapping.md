@@ -60,10 +60,9 @@ uncategorized. The long tail is published **disabled-by-default** (one click to
 enable in HA) and categorized diagnostic/config — so a device shows
 a few dozen entities at first.
 `HASS_DISCOVERY: curated` (the **default**) instead publishes only this primary
-set, the features the Home Assistant integration `home_connect` has entities
-for; `full` publishes every feature (long tail
-disabled-by-default). The curated/primary set is the `enabled_by_default: true`
-features in `mapping.yaml`; everything else is omitted.
+set; `full` publishes every feature (long tail disabled-by-default). The
+curated/primary set is the `enabled_by_default: true` features in
+`mapping.yaml`; everything else is omitted.
 
 **Orphan cleanup.** When a device's feature set changes (exclusions, renames, or
 switching to curated), the bridge clears its own now-orphaned retained discovery
@@ -95,18 +94,22 @@ Applies (partly) to **all** appliances. (`common.py`)
 | count_started | `BSH.Common.Status.Program.All.Count.Started` | TOTAL_INCREASING (+ ProgramSessionSummary.Latest start/end) |
 | count_completed | `BSH.Common.Status.Program.All.Count.Completed` | TOTAL_INCREASING |
 | wifi_signal_strength | `BSH.Common.Status.WiFiSignalStrength` | SIGNAL_STRENGTH/dBm (diagnostic) |
+| energy_consumed | `BSH.Common.Status.Program.All.Energy.Consumed` | ENERGY/Wh, TOTAL_INCREASING |
+| water_consumed | `BSH.Common.Status.Program.All.Water.Consumed` | WATER/mL, TOTAL_INCREASING |
+| stopwatch_time | `BSH.Common.Status.StopWatchTime` | DURATION/s |
+| stopwatch_state | `BSH.Common.Status.StopWatchState` | ENUM |
 
 ### Binary Sensors (Status/Event)
 | key | Feature | device_class |
 |---|---|---|
 | door_state | `BSH.Common.Status.DoorState` | DOOR (on=`{Open,Ajar}`, off=`{Closed,Locked}`) |
-| aqua_stop | `BSH.Common.Event.AquaStopOccured` | PROBLEM |
-| low_water_pressure | `BSH.Common.Event.LowWaterPressure` | PROBLEM |
+| aqua_stop | `BSH.Common.Event.AquaStopOccured` | PROBLEM (on=`{Present}`, off=`{Off,Confirmed}`) |
+| low_water_pressure | `BSH.Common.Event.LowWaterPressure` | PROBLEM (on=`{Present}`, off=`{Off,Confirmed}`) |
 | remote_start_allowed | `BSH.Common.Status.RemoteControlStartAllowed` | (diagnostic) |
-| program_aborted | `BSH.Common.Event.ProgramAborted` | PROBLEM |
+| program_aborted | `BSH.Common.Event.ProgramAborted` | PROBLEM (on=`{Present,Confirmed}`, off=`{Off}`) |
 | program_finished | `BSH.Common.Event.ProgramFinished` | (on=`{Present,Confirmed}`, off=`{Off}`) |
 | interior_illumination | `BSH.Common.Status.InteriorIlluminationActive` | (diagnostic) |
-| alarm_clock_elapsed | `BSH.Common.Event.AlarmClockElapsed` | |
+| alarm_clock_elapsed | `BSH.Common.Event.AlarmClockElapsed` | (on=`{Present,Confirmed}`, off=`{Off}`) |
 
 ### Switches / Selects / Numbers
 | key | Feature | Platform |
@@ -121,31 +124,35 @@ Applies (partly) to **all** appliances. (`common.py`)
 
 ### Buttons (Commands)
 `BSH.Common.Command.AbortProgram` · `PauseProgram` · `ResumeProgram` · `MainsPowerOff` ·
-`AcknowledgeEvent` · `RejectEvent`
+`StopWatchStartPauseResume` · `StopWatchReset`
 
 ### Dynamic Generators (important for understanding)
 - **Power switch/select** (`generate_power_switch`): from the `BSH.Common.Setting.PowerState` enum,
-  form the switchable states (filtered via min/max). Exactly 2 states matching one of the
-  pairings → **switch** with `value_mapping`:
-  `On`/`MainsOff`, `Standby`/`MainsOff`, `On`/`Off`, `On`/`Standby`, `Standby`/`Off`;
-  otherwise → **select** (all states, lowercased).
+  form the switchable states (filtered via min/max). They always make a **select**
+  (lowercased), which is disabled by default unless there are more than two. Exactly
+  2 states matching one of the pairings also make a **switch** with `value_mapping`:
+  `On`/`MainsOff`, `Standby`/`MainsOff`, `On`/`Off`, `On`/`Standby`, `Standby`/`Off`.
 - **Program** (`generate_program`): select `BSH.Common.Root.SelectedProgram` + sensor
   `BSH.Common.Root.ActiveProgram`; program names sorted; favourites
   (`BSH.Common.Program.Favorite.<x>`) resolved via `BSH.Common.Setting.Favorite.<x>.Name`.
 - **Start button** (`generate_start_button`): only if a program has `Execution.SELECT_AND_START`
-  → button on `BSH.Common.Root.ActiveProgram` (uid 256 — see FK-5 in `05-resilience.md`).
-- **WiFi sensor**, **temperature-unit select**: fallbacks.
+  or `Execution.NONE` → button on `BSH.Common.Root.ActiveProgram`.
+- **WiFi sensor**: also made when the profile has no such feature.
+- **Temperature-unit select**: only with more than two values.
 
 ---
 
 ## 3. Dishwasher — `Dishcare.Dishwasher.*` (`dishcare.py`)
 
 ### Binary Sensors (events, all PROBLEM/diagnostic, on=`{Present,Confirmed}` off=`{Off}`)
-`Status.EcoDryActive` · `Event.MachineCareReminder` · `Event.LowVoltage` ·
+`Event.MachineCareReminder` · `Event.LowVoltage` ·
 `Event.MachineCareAndFilterCleaningReminder` · `Event.WaterheaterCalcified` ·
 `Event.SmartFilterCleaningReminder` · `Event.CheckFilterSystem` · `Event.DrainingNotPossible` ·
 `Event.DrainPumpBlocked` · `Event.FlexSpray.Error.{Blocked,General,SprayArmNotMounted}`
 *(FlexSpray = Bosch "PowerControl")*
+
+### Binary Sensors (without class, category or on/off values)
+`Status.EcoDryActive` · `Option.{IntensivZone,HalfLoad,HygienePlus,Pretreatment}`
 
 ### Event Sensors (combined → `empty`/`nearly_empty`/`full`)
 - Rinse aid: `Event.RinseAidLack` + `Event.RinseAidNearlyEmpty`
@@ -156,16 +163,21 @@ Applies (partly) to **all** appliances. (`common.py`)
 `Setting.SoundLevelSignal` · `Setting.SoundLevelKey` · `Setting.WaterHardness` ·
 `Setting.SensitivityTurbidity` · `Setting.EcoAsDefault` ·
 `Option.FlexSpray.{Type,FrontLeft,BackLeft,BackRight,FrontRight}` ·
-`Setting.FlexSpray.Custom.{FrontLeft,BackLeft,BackRight,FrontRight}`
+`Setting.FlexSpray.Custom.{FrontLeft,BackLeft,BackRight,FrontRight}` ·
+`Setting.InteriorLightMode`
 
 ### Sensor
-`Status.ProgramPhase` (ENUM)
+`Status.ProgramPhase` (ENUM) · `Status.MachineCareReminder.RemainingProgramRuns`
 
 ### Switch (Options = per program; Settings = config)
 `Option.ExtraDry` · `Option.HygienePlus` · `Option.IntensivZone` · `Option.VarioSpeedPlus` ·
 `Option.SilenceOnDemand` · `Option.BrillianceDry` · `Option.ZeoliteDry` (CrystalDry) ·
-`Option.HalfLoad` · `Option.ExtraRinse` · `Setting.ExtraDry` · `Setting.SpeedOnDemand` ·
+`Option.HalfLoad` · `Option.ExtraRinse` · `Option.Pretreatment` · `Option.EcoDry` ·
+`Setting.ExtraDry` · `Setting.SpeedOnDemand` ·
 `Setting.InfoLight`
+
+### Light
+`Setting.InteriorLight`
 
 **Start/Delayed start:** standard path (`/ro/activeProgram`), delayed via
 `BSH.Common.Option.StartInRelative`.
@@ -203,6 +215,8 @@ own name.
 
 ### Select / Switch (Hob/Hood relevant)
 - `Cooking.Hob.Setting.Ventilation` (select, config)
+- `Cooking.Hood.Setting.{WorkingLightStartupSetting,WorkingLightShutdownSetting}` (select, config)
+- `Cooking.Hob.Setting.EnergyConsumptionIndication` (switch, config)
 - `Cooking.Hood.Setting.IntervalStage` · `DelayedShutOffStage` · `CarbonFilterType` (select)
 - `Cooking.Common.Option.Hood.Boost` (switch) · `Cooking.Hood.Setting.NoiseReduction` (switch)
 - Oven settings: `Option.SetpointTemperature` (number °C), `Setting.DisplayBrightness`,
@@ -249,7 +263,10 @@ own name.
 `Common.Status.Laundry.Reload` (ENUM) · `Common.Option.ProcessPhase` (ENUM) ·
 `Dryer.Option.ProcessPhase` (ENUM) · `Washer.Option.SpinSpeed` (ENUM) ·
 `Common.Option.LoadRecommendation` (WEIGHT/g→kg) ·
-`Washer.Status.IDos1FillLevel`/`IDos2FillLevel` (ENUM, diagnostic)
+`Washer.Status.IDos1FillLevel`/`IDos2FillLevel` (ENUM, disabled by default) ·
+`Washer.Status.{Detergent,Softener}.All.Consumed` (VOLUME/mL) ·
+`Washer.Status.ProcessingData.LaundryLoad` (WEIGHT/g→kg) ·
+`Washer.Status.ProcessingData.PeakFinalSpinSpeed` (rpm)
 
 ### Binary Sensors (PROBLEM/diagnostic; on=`{Present,Confirmed}` off=`{Off}`)
 `Dryer.Status.RefresherFillLevel` (on=`Poor`/off=`Filled`) · `Dryer.Event.CondensateContainerFull` ·

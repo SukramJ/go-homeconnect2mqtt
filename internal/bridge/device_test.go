@@ -245,14 +245,14 @@ func TestDeviceRunPanicBackoff(t *testing.T) {
 
 // TestOnUpdateDoesNotBlockOnSlowPublish asserts the appliance receive-side
 // callback stays non-blocking while the broker is wedged: publishes are
-// decoupled through the per-device queue (docs/05-resilience.md).
+// decoupled through the per-device queue (docs/06-architecture.md §5).
 func TestOnUpdateDoesNotBlockOnSlowPublish(t *testing.T) {
 	b, g := buildGatedBridge(t)
 	dev := b.devices[0]
 	startPublisher(t, b, dev)
 
 	// First update: the drain goroutine enters Publish and stalls there.
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1005, "value": true}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0340, "value": true}})
 	select {
 	case <-g.entered:
 	case <-time.After(testWait):
@@ -263,7 +263,7 @@ func TestOnUpdateDoesNotBlockOnSlowPublish(t *testing.T) {
 	go func() {
 		defer close(floodDone)
 		for i := range 50 {
-			dev.app.ApplyValues([]map[string]any{{"uid": 0x1005, "value": i%2 == 0}})
+			dev.app.ApplyValues([]map[string]any{{"uid": 0x0340, "value": i%2 == 0}})
 		}
 	}()
 	select {
@@ -286,7 +286,7 @@ func TestPublisherPreservesEveryUpdate(t *testing.T) {
 	startPublisher(t, b, dev)
 
 	// Stall the drain goroutine inside its first Publish.
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1005, "value": true}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0340, "value": true}})
 	select {
 	case <-g.entered:
 	case <-time.After(testWait):
@@ -294,9 +294,9 @@ func TestPublisherPreservesEveryUpdate(t *testing.T) {
 	}
 
 	// A short pulse while stalled: both edges must survive the backlog.
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1005, "value": false}})
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1005, "value": true}})
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1005, "value": false}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0340, "value": false}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0340, "value": true}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0340, "value": false}})
 	close(g.gate)
 
 	// Two waits, because the two assertions are about different moments and

@@ -1,7 +1,6 @@
 * text=auto eol=lf
-# The golden fixtures are pinned by SHA-256 (internal/hass/golden_digest_test.go,
-# internal/bridge/topics_digest_test.go), so their checked-out bytes must be the
-# same on every platform. Without this, Git's autocrlf rewrites them to CRLF on a
-# Windows checkout and every digest differs there. LF is also what the test
-# helper that regenerates them writes.
+# The golden files are compared with what the code renders, and the helper that
+# regenerates them writes LF. With LF in every checkout a regeneration on
+# Windows shows only what changed. The digest tests themselves accept both
+# line endings.
 *.json text eol=lf

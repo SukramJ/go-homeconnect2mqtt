@@ -38,7 +38,7 @@ revision, and then the features. The element of a feature says its kind:
 | `event` | `eventList` | something that happened, such as a finished program |
 | `command` | `commandList` | an action |
 | `selectedProgram`, `activeProgram` | none, once each | the chosen and the running program |
-| `protectionPort` | none, once | read and not published |
+| `protectionPort` | none, once | no entity in Home Assistant; a value it reports goes to its status topic |
 
 `enumerationTypeList` declares the enumerations with the numbers of their
 members. One with `subsetOf` is a selection from another one.
@@ -178,8 +178,10 @@ does:
 | a number without a member in the enumeration | shown as the number |
 | an update for a `uid` that is not in the profile | ignored, with a debug line |
 | the running program is one the profile does not have | shown as its `uid`; discovery publishes no value for it |
-| `sID`, `msgID` or `version` as text | read as numbers (`01-protocol.md` §5) |
 | features outside `BSH.Common` | no name is required or assumed; every feature is published |
+
+The decoder of messages also accepts `sID`, `msgID` and `version` as text
+(`01-protocol.md` §5).
 
 ---
 

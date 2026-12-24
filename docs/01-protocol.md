@@ -111,7 +111,7 @@ Both states only fit as long as every frame of the connection has passed
 through them in order. After one that was lost, was not binary or failed a
 check, no later one can be verified, and the protocol has no message to start
 over. The issues of `homeconnect_websocket` have a report of thousands of
-failed checks in a row on one connection (no. 62).
+failed checks within some thirteen hours (no. 62).
 
 So this project
 

@@ -5,9 +5,10 @@
 A local, cloud-free bridge from **Home Connect** appliances (Bosch / Siemens /
 Gaggenau / Neff) to **MQTT**, with optional **Home Assistant** discovery.
 
-Every Home Connect appliance runs a local WebSocket server on the LAN. This
-daemon connects to it directly — no Home Connect cloud, no OAuth in normal
-operation — mirrors the appliance state to MQTT and applies write commands.
+The Home Connect appliances this project is used with run a WebSocket server on
+the LAN. This daemon connects to it directly — no Home Connect cloud, no OAuth
+in normal operation — mirrors the appliance state to MQTT and applies write
+commands.
 Encryption keys and the device description come once from the *Home Connect
 Profile Downloader* (openHAB target format); after that everything is local.
 
@@ -196,11 +197,10 @@ filled in.
 **The instance name.** `MQTT_TOPIC` is the only thing that keeps two
 instances on one broker apart, and nothing checks it: two instances with the
 same name write the same topics and overwrite each other's `connected` and
-`info`. Give each instance its own name. Note also that the default,
-`homeconnect`, is the default instance name of hobbyquaker's Node.js adapter
-`homeconnect2mqtt` as well — running both on one broker needs one of them
-renamed. The name is one topic level: since 0.15.0 a `MQTT_TOPIC` containing
-`/`, `+` or `#` is refused at start.
+`info`. Give each instance its own name. The same holds for another program
+on the broker that uses the name; the default here is `homeconnect`. The name
+is one topic level: since 0.15.0 a `MQTT_TOPIC` containing `/`, `+` or `#` is
+refused at start.
 
 ### Migrating from 0.14.x
 
@@ -300,7 +300,8 @@ Assistant add-on always uses.
 
 **A component this daemon stops publishing is removed.** Narrowing what is
 published — excluding a feature in `mapping.yaml`, switching `HASS_DISCOVERY`
-from `full` to `curated` (510 of 687 components per appliance), or replacing
+from `full` to `curated` (510 of 687 components on the made-up test
+appliance that has every feature of `mapping.yaml`), or replacing
 an appliance's description file — deletes those entities from Home Assistant,
 together with their recorder history and anything that references them.
 

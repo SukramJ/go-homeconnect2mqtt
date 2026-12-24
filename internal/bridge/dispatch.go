@@ -29,9 +29,11 @@ func (b *Bridge) deviceByName(name string) (*Device, bool) {
 	return nil, false
 }
 
-// Dispatch performs a synchronous write for the web API. It mirrors the
-// MQTT command routing (handleSet) but returns a typed error so the HTTP
-// layer can map it to the correct status (docs/08 §5).
+// Dispatch performs a synchronous write for the web API. It routes a value
+// by the kind of the feature as handleSet does for MQTT and returns a typed
+// error, which the HTTP layer maps to a status (docs/08 §5). Unlike a `set`
+// it does not wait and try again while the write window is closed, does not
+// round or clamp a number, and takes no localized label of an enumeration member.
 func (b *Bridge) Dispatch(ctx context.Context, device, feature string, value any) error {
 	d, ok := b.deviceByName(device)
 	if !ok {

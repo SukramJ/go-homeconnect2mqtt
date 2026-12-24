@@ -84,7 +84,7 @@ var goldenDigests = map[string]string{
 	// (enriched and plain alike, because the heuristic produced most of
 	// them) and 59 in the curated one. Home Assistant refuses `config` on a
 	// sensor and a binary_sensor and never creates the entity
-	// (sensor/__init__.py:309-313, binary_sensor/__init__.py:79-83), so
+	// (sensor/__init__.py:309-313, binary_sensor/__init__.py:79-83 in 2026.10.0), so
 	// every one of these rows described an entity that did not exist.
 	// mapping.yaml lost its eight `entity_category: config` lines in the
 	// same change; they moved no further byte, because the heuristic
@@ -95,7 +95,7 @@ var goldenDigests = map[string]string{
 	// three rows (two in curated): a sensor whose wire value is not a
 	// number loses the numeric classes the catalogue gave it, because Home
 	// Assistant then expects a number and refuses every state
-	// (sensor/__init__.py:719-745). bsh_common_status_program_all_count_started
+	// (sensor/__init__.py:719-745 in 2026.10.0). bsh_common_status_program_all_count_started
 	// (a String in the pin) loses "state_class"; consumerproducts_coffeemaker_
 	// option_fillquantity (a String) loses "device_class": "volume";
 	// bsh_common_status_batterylevel (an enumeration) goes from

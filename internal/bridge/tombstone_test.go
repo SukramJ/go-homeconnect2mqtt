@@ -53,9 +53,8 @@ func priorFixture(t *testing.T, extra map[string]string) (*Bridge, *Device, *sub
 //
 // The platform is the part this fixture had to gain. Without it the
 // components were declined for carrying no platform rather than for being
-// somebody else's, and both sibling tests passed with the ownership rule
-// deleted: M2 was caught only by the predicate table, which is the shape of
-// masking this programme keeps finding.
+// somebody else's, and both sibling tests would pass with the ownership rule
+// deleted.
 func siblingComponent(key string) string {
 	return `{"platform":"sensor","unique_id":"homeconnect_geschirrspuler_` + key +
 		`","state_topic":"other_root/` + pinDevice + `/X/state",` +
@@ -103,7 +102,7 @@ func publishedDocument(t *testing.T, b *Bridge, dev *Device, rec *subRecorder) m
 // The ordering verdict is read AT PUBLISH TIME rather than off the call
 // list afterwards. A list read once the window has opened cannot say
 // whether the window opened first, and both outcomes of that race look like
-// a pass .
+// a pass.
 func TestTheReadBackRunsBeforeTheMigrationAndRemovesWhatIsGone(t *testing.T) {
 	const retired = "retired_feature"
 	b, dev, rec, live := priorFixture(t, map[string]string{retired: goneComponent(retired)})
@@ -138,7 +137,7 @@ func TestTheReadBackRunsBeforeTheMigrationAndRemovesWhatIsGone(t *testing.T) {
 	entry, present := comps[retired]
 	if !present {
 		t.Fatalf("the published document has no entry for %s; an OMITTED key removes nothing "+
-			"at all, which is the finding this closes", retired)
+			"at all, so the entity stays in Home Assistant", retired)
 	}
 	if got := string(entry); got != `{"platform":"sensor"}` {
 		t.Errorf("the removal entry is %s, want {\"platform\":\"sensor\"} — Home Assistant "+
@@ -163,8 +162,8 @@ func TestTheReadBackRunsBeforeTheMigrationAndRemovesWhatIsGone(t *testing.T) {
 //
 // Two instances of this daemon with different MQTT_TOPIC roots, the same
 // HASS_BASE_TOPIC and an appliance name in common address the SAME document
-// topic: MQTT_TOPIC appears in neither the discovery prefix nor the node id
-// . So the retained document this read finds may not be ours at all,
+// topic: MQTT_TOPIC appears in neither the discovery prefix nor the node id.
+// So the retained document this read finds may not be ours at all,
 // and tombstoning from it would delete entities of a live instance that has
 // no reason to republish them.
 //
@@ -335,9 +334,8 @@ func TestAPassThatStraddlesAReconnectDoesNotWriteTheNewConnectionsMemo(t *testin
 // `<root>`. So the document CAN be attributed, component by component, and
 // the rule that does it is the same one the orphan sweep uses.
 //
-// Driven, not asserted against the predicate: both of this programme's
-// worst defects were found by driving the pass and missed by asking the
-// predicate.
+// The test runs the whole pass instead of asking the predicate: the pass can
+// be wrong while the predicate is right.
 func TestASiblingsWholeDocumentIsDeclined(t *testing.T) {
 	shortWindow(t)
 	b, dev, rec := birthRaceBridge(t)

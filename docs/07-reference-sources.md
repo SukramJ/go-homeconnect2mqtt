@@ -2,7 +2,7 @@
 
 The two XML files of an appliance that does not exist, a toaster with
 twelve features. They are written for the tests of `internal/profile`
-(`parser_test.go`) and have each kind of element once, a list within a list, an
+(`parser_test.go`) and have each kind of element at least once, a list within a list, an
 enumeration and a subset of it. [`02-data-model.md`](02-data-model.md) explains
 the elements. A real profile has several hundred features.
 

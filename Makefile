@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 The go-homeconnect2mqtt Authors.
+#
 # go-homeconnect2mqtt — developer Makefile
 #
-# Tabs are required by GNU make. The whitespace rules below pin sane
-# shell behaviour so a failing recipe step actually aborts the target
+# Tabs are required by GNU make. The shell settings below pin sane
+# behaviour so a failing recipe step actually aborts the target
 # instead of silently moving on.
 
 SHELL := /usr/bin/env bash
@@ -160,7 +161,7 @@ addon-changelog-check: ## fail when addon/CHANGELOG.md drifts from changelog.md
 	fi
 
 .PHONY: check
-check: vet fmt-check lint addon-changelog-check test ## the pre-commit / pre-push gate
+check: vet fmt-check lint addon-changelog-check test ## the local gate (run it before you push)
 
 .PHONY: run
 run: build-daemon ## run the daemon

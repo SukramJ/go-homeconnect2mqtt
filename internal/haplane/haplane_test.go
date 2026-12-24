@@ -484,8 +484,8 @@ func TestStatusTopicDisagreementIsRefused(t *testing.T) {
 }
 
 // TestBirthTopicIsTheRuntimesWhateverThePrefix: Home Assistant announces
-// its (re)start on `homeassistant/status` whatever the discovery prefix is
-// , and the plane reports the topic the runtime
+// its (re)start on `homeassistant/status` whatever the discovery prefix is,
+// and the plane reports the topic the runtime
 // itself watches, so the daemon's own birth subscription cannot disagree
 // with it. Before go-hamqtt v0.42.0 it was `<prefix>/status`, which under
 // a non-default HASS_BASE_TOPIC is a topic Home Assistant never publishes

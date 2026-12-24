@@ -162,8 +162,9 @@ func watchKey(e *homeconnect.Entity) string {
 }
 
 // watch registers fn for every value update of the device and returns the
-// func that removes it. fn runs on the appliance's update path, one call
-// at a time per device.
+// func that removes it. fn runs on the appliance's update path: on the
+// goroutine that receives updates and, while the values after a connect are
+// applied, on the connecting one too, so two calls can overlap.
 func (s *diagState) watch(fn func(*homeconnect.Entity)) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

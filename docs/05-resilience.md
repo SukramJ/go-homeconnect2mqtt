@@ -58,7 +58,8 @@ names apart to find zones or cavities.
 ### FK-4 — Starting and stopping a program
 
 **Seen:** which request starts a program differs by appliance; the wrong one is
-answered with 400, 501 or 541 (HA no. 201, 322, 371, 385, 400).
+answered with 400 (HA no. 322, 371, 384), 501 or 541 (no. 384). For some
+appliances the start button is missing or unavailable (HA no. 201, 400).
 
 **Done:** `startStrategy` chooses:
 
@@ -139,10 +140,11 @@ what Home Assistant discovery shows (`04-device-mapping.md` §1b).
 - A delayed start uses `BSH.Common.Option.FinishInRelative`, not
   `StartInRelative` (HA no. 196). It may be read-only until a program is chosen.
 - FK-5 was reported for a dryer.
-- For that dryer, one message with the delay and the program together was
-  reported to work (HA no. 384):
-  `POST /ro/values` with `FinishInRelative` and `BSH.Common.Root.ActiveProgram`.
-  This project does not send it; delay and start are two writes.
+- HA no. 384 has a message that the manufacturer's app sends to that dryer:
+  `POST /ro/values` with `FinishInRelative` and `BSH.Common.Root.ActiveProgram`
+  together. The reporter who sent the same got a 541 while `ActiveProgram` was
+  read-only, and an immediate start instead of a delayed one when it was
+  writable (the dryer was already waiting for a delayed start then). This project does not send it; delay and start are two writes.
 
 ---
 

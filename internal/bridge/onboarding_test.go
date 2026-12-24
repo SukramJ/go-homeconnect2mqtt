@@ -68,7 +68,7 @@ func TestWatchFeedsChanges(t *testing.T) {
 	}
 	sock.enqueue(&homeconnect.Message{
 		SID: 1, MsgID: 200, Resource: "/ro/values", Action: homeconnect.ActionNotify,
-		Data: []map[string]any{{"uid": 0x1005, "value": true}},
+		Data: []map[string]any{{"uid": 0x0340, "value": true}},
 	})
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {

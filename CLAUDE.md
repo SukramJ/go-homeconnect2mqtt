@@ -202,8 +202,9 @@ doubling.
   cgo path, kept behind a separate build target). Tests run with
   `CGO_ENABLED=1 go test -race`.
 - **Do not `go:embed` operator assets** (`devices.yaml` / `mapping.yaml` are
-  operator-patchable and shipped next to the binary). The web SPA is the one
-  embed exception.
+  operator-patchable and shipped next to the binary). The one embed
+  here is the labels of the web UI (`internal/web/i18n`); the UI itself is
+  embedded by go-bridgeui.
 - **Direct commits to `main` are blocked** via `.githooks/pre-commit`
   (`make setup`/`make hooks`); use a feature branch + PR.
 - **Wrap errors** (`errors.Is`/`errors.As`), never compare. **Lenient
@@ -212,7 +213,7 @@ doubling.
 - **Redaction is mandatory**: never log or publish `psk`/`iv`/`serialNumber`/
   `mac`/`shipSki`/`deviceID`.
 - **Tests**: narrow interfaces + injected fakes (stub one collaborator per
-  test), a fixed clock via `Deps.Now`, table-driven cases. High coverage is
+  test), `testing/synctest` where time matters, table-driven cases. High coverage is
   a project goal — every package ships meaningful tests.
 - Protocol behaviour is cited by the section of the page that states it (e.g.
   `// per docs/01-protocol.md §3.3`); where a fact comes from is said there
@@ -240,6 +241,6 @@ make setup        # install tooling + git hooks
 make build        # build both binaries into bin/
 make test         # go test -race ./...
 make test-cover   # tests + coverage summary
-make check        # vet + fmt-check + lint + test (the PR gate)
+make check        # vet, fmt-check, lint, addon-changelog-check, test (the PR gate)
 make run          # run the daemon against ./config.yaml + ./devices.yaml
 ```

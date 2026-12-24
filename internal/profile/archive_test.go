@@ -373,7 +373,7 @@ func TestValidateDeviceName(t *testing.T) {
 		"a+b":      "plus is a single-level wildcard in the subscription filter",
 		"#":        "hash would subscribe the daemon to every topic on the broker",
 		"+":        "plus would swallow every sibling appliance's command tree",
-		"a\x00b":   "control character, a §1.5.4 protocol violation",
+		"a\x00b":   "control character, a protocol violation (MQTT 5.0 §1.5.4)",
 		"a\nb":     "control character",
 		"ÜÄÖ":      "no ASCII alphanumeric: node id and device identifier would both be empty",
 		"---":      "no ASCII alphanumeric",

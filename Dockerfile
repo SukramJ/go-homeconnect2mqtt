@@ -5,9 +5,9 @@
 # (wss://host:443, older appliances) — see docs/01-protocol.md §4. The
 # runtime is Alpine (musl + the OpenSSL libraries the binary links), running
 # as uid 65532 like the distroless image it replaces.
-# Operator-editable assets (devices.yaml / mapping.yaml) live NEXT TO the
-# binary rather than being go:embed-ed, so they can be patched without a
-# rebuild.
+# mapping.yaml and the two templates lie beside the binary in /app, not
+# embedded in it, so they can be changed without a rebuild. config.yaml and
+# devices.yaml of the installation belong into the volume /config.
 
 # ---------- Stage 1: build ----------
 FROM golang:1.27.5-alpine AS builder

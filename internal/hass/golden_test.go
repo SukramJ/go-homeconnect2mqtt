@@ -500,7 +500,7 @@ func TestGoldenPinsTheTopicForm(t *testing.T) {
 	t.Logf("pinned %d five-segment config topics", n)
 }
 
-// TestGoldenPinsTheBridgeAvailabilityGap: every entity declares
+// TestEveryPayloadDeclaresBothAvailabilityLevels: every entity declares
 // exactly one availability source, the DEVICE topic
 // <root>/<device>/availability, which only the daemon itself writes. The
 // daemon's Last Will is on a different topic — <root>/status — which no
@@ -634,7 +634,7 @@ func TestGoldenPinsTheSanitizedNodeIDAsymmetry(t *testing.T) {
 	t.Logf("node id %q vs topic segment %q across %d entities", "geschirrspuler", goldenDeviceDE, len(rows))
 }
 
-// TestGoldenPinsTheEmptyOptionsSelect: classify() routes a writable
+// TestNoSelectIsPublishedWithoutOptions: classify() routes a writable
 // selected-program element to `select` on its kind alone, without asking
 // whether it has any programs to offer. An appliance whose programGroup
 // the parser could not fold in therefore gets a dropdown with an empty
@@ -710,10 +710,10 @@ func TestGoldenPinsTheProgramButtonInconsistency(t *testing.T) {
 				t.Errorf("%s: payload_press = %v, want \"PRESS\"", r.Topic, press)
 			}
 			if _, has := r.Payload["entity_category"]; has {
-				t.Errorf("%s now declares entity_category ; update this test and the goldens together", r.Topic)
+				t.Errorf("%s now declares entity_category; update this test and the goldens together", r.Topic)
 			}
 			if _, has := r.Payload["enabled_by_default"]; has {
-				t.Errorf("%s now declares enabled_by_default ; update this test and the goldens together", r.Topic)
+				t.Errorf("%s now declares enabled_by_default; update this test and the goldens together", r.Topic)
 			}
 			continue
 		}

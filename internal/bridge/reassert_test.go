@@ -96,17 +96,17 @@ func TestABrokerReconnectReassertsTheLinkAsItIsNow(t *testing.T) {
 // published on the next connection, after the replay of the older one.
 func TestABrokerReconnectRequeuesValuesThatChangedDuringTheOutage(t *testing.T) {
 	b, dev, rec := outageBridge(t)
-	e, ok := dev.app.Entity(0x1002)
+	e, ok := dev.app.Entity(0x0220)
 	if !ok {
 		t.Fatal("fixture has no OperationState")
 	}
 	topic := dev.topics.state(e)
 
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1002, "value": 0}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0220, "value": 0}})
 	waitUntil(t, "the first value", func() bool { return lastVal(rec, topic) == "Inactive" })
 
 	rec.setFail(topic)
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1002, "value": 3}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0220, "value": 3}})
 	// The drain tried and failed; nothing reached the recorder.
 	waitUntil(t, "the queue to drain", func() bool {
 		dev.pub.mu.Lock()

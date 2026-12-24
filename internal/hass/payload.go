@@ -338,7 +338,7 @@ func entityCategoryFor(e *homeconnect.Entity) string {
 
 // entityCategoryAllowed reports whether Home Assistant will add an entity of
 // platform with entity_category cat. The rule is the base components', read
-// from home-assistant/core 2026.10:
+// from home-assistant/core 2026.10.0, like every line number in this file:
 //
 //   - The value must be one of EntityCategory's two members:
 //     ENTITY_CATEGORIES_SCHEMA is `Coerce(EntityCategory)`
@@ -593,8 +593,8 @@ func applyAvailability(p map[string]any, t entityTopics) {
 //
 // It exists because there are two payload builders — payloadFor for the
 // 685 feature-derived entities and publishProgramControls for the two
-// synthetic program buttons — and the second shared nothing with the first
-// . A key added to one was simply absent from the other, and an
+// synthetic program buttons — and the second shared nothing with the first.
+// A key added to one was simply absent from the other, and an
 // absent identity key is not a visible failure: Home Assistant registers
 // the entity anyway, under a different key, beside the one it replaced.
 //

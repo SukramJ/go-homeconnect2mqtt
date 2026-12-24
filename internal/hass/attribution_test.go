@@ -183,7 +183,7 @@ func TestTheReadBackClaimsTheConventionsDocument(t *testing.T) {
 // TestAttributionOverTheWholeCatalogue is the pin for the nested-sibling
 // defect, over all four pinned configurations.
 //
-// Four claims, and the middle two are the finding:
+// Four claims, and the middle two are what went wrong:
 //
 //   - Ours are all ours. Every component this instance publishes is
 //     claimed, in every configuration — the over-correction direction, and

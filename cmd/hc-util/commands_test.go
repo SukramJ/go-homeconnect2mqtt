@@ -14,11 +14,11 @@ import (
 
 const ddShort = `<?xml version="1.0"?><device>
   <description><type>Dishwasher</type><brand>BOSCH</brand><model>SMV6</model><version>2</version></description>
-  <settingList uid="0003"><setting access="readWrite" available="true" refCID="01" uid="1005"/></settingList>
+  <settingList uid="0300"><setting access="readWrite" available="true" refCID="01" uid="0340"/></settingList>
 </device>`
 
 const fmShort = `<featureMappingFile><featureDescription>
-  <feature refUID="1005">BSH.Common.Setting.PowerState</feature>
+  <feature refUID="0340">BSH.Common.Setting.PowerState</feature>
 </featureDescription></featureMappingFile>`
 
 const profJSON = `{"haId":"0102030405","deviceDescriptionFileName":"0102030405_DeviceDescription.xml","featureMappingFileName":"0102030405_FeatureMapping.xml","connectionType":"AES","key":"c2VjcmV0","iv":"aXY","brand":"BOSCH","type":"Dishwasher"}`

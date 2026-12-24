@@ -376,9 +376,8 @@ func (d *Discovery) localizeDescriptionOptions(desc *model.Description) {
 // One shape does not survive the transcription and it is worth naming: the
 // old builder could emit `"options": []`, because it wrote the key
 // unconditionally on a select, and discovery.Component omits an empty
-// options list. F5 removed the only path that produced one (a writable
-// selected-program element on an appliance exposing no programs is now a
-// sensor), so the two agree today — TestNoSelectIsPublishedWithoutOptions is
+// options list. No path produces one any more (a writable selected-program
+// element on an appliance exposing no programs is now a sensor), so the two agree today — TestNoSelectIsPublishedWithoutOptions is
 // what keeps it that way.
 func sanitizeDescriptionForPlatform(desc *model.Description, platform string) {
 	if dc := string(desc.DeviceClass); dc != "" && !deviceClassAllowed(platform, dc) {
@@ -611,7 +610,7 @@ func (d *Discovery) hamqttComponents(device, haID string, info profile.DeviceInf
 // payloads pinned in testdata/, minus the four keys a document hoists to
 // its own level (`device`, `origin`, `availability`, `availability_mode`)
 // and plus the `platform` the per-entity form carried in its topic.
-// TestTheDocumentsComponentsAreThePinnedPayloads is what asserts that
+// TestTheDocumentsComponentsArePinnedPayloads is what asserts that
 // rather than stating it.
 func (d *Discovery) BundleFor(device, haID string, info profile.DeviceInfo, entities []*homeconnect.Entity) (*discovery.Bundle, error) {
 	dev, ents, omitted := d.hamqttModel(device, haID, info, entities)

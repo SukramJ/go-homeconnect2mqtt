@@ -84,7 +84,8 @@ func cloneBundle(b *discovery.Bundle) *discovery.Bundle {
 	return &out
 }
 
-// TestTheCuratedFlipRemovesWhatItStopsPublishing is the finding, driven.
+// TestTheCuratedFlipRemovesWhatItStopsPublishing runs the whole
+// flip.
 //
 // Flipping HASS_DISCOVERY from `full` to `curated` used to leave every
 // component the curated filter drops behind in Home Assistant — with its
@@ -532,7 +533,7 @@ func TestTheCuratedWarningDescribesTheBehaviourThisReleaseHas(t *testing.T) {
 // matters survived the whole suite. What it costs is real here: a removal
 // entry whose platform is not one Home Assistant supports over MQTT is one
 // of the few findings Home Assistant refuses a WHOLE document for
-// (components/mqtt/schemas.py:207-211), so publishing it would cost the
+// (components/mqtt/schemas.py:207-211 in 2026.10.0), so publishing it would cost the
 // appliance every entity.
 //
 // Since 0.15.2 such an entry is contained like any other attributable

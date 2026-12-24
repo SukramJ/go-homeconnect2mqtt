@@ -126,7 +126,10 @@ offline` (= `01-protocol.md` §10 state machine; `offline` = device unreachable)
 go-bridgeui's `{health, snapshot}`: the health below, and every appliance as a
 device (`id` = `name`, `title` = brand + type, `online`, `updated_at`) whose
 entries are its features (`key` = the feature name, `group` = its kind:
-`status`, `setting`, `option`, `program`, `event`, `command`).
+`status`, `setting`, `option`, `program`, `event`, `command`, or `other`). The
+kind is read from the name; the two program roots (`….Root.…`) count as
+`program`. A feature that is a button in Home Assistant is left out, since it
+has no state to show.
 
 ### `GET /api/health`
 go-bridgeui's health: `status`, `version`, `started_at`, `uptime_seconds`, `tiles`

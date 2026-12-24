@@ -49,23 +49,23 @@ func testDescription(t *testing.T) *profile.Description {
 	t.Helper()
 	dd := `<?xml version="1.0"?><device>
       <description><type>Dishwasher</type><brand>BOSCH</brand><model>M</model><version>2</version></description>
-      <statusList uid="0001">
-        <status access="read" available="true" enumerationType="3000" refCID="03" uid="1002"/>
-      </statusList>
-      <settingList uid="0003">
-        <setting access="readWrite" available="true" refCID="01" uid="1005"/>
-        <setting access="readWrite" available="true" refCID="04" uid="1006" min="0" max="90" stepSize="1"/>
+      <settingList uid="0300">
+        <setting access="readWrite" available="true" refCID="01" uid="0340"/>
+        <setting access="readWrite" available="true" refCID="04" uid="0341" min="0" max="90" stepSize="1"/>
       </settingList>
+      <statusList uid="0200">
+        <status access="read" available="true" enumerationType="0A10" refCID="03" uid="0220"/>
+      </statusList>
       <enumerationTypeList>
-        <enumerationType enid="3000"><enumeration value="0"/><enumeration value="3"/></enumerationType>
+        <enumerationType enid="0A10"><enumeration value="0"/><enumeration value="3"/></enumerationType>
       </enumerationTypeList>
     </device>`
 	fm := `<featureMappingFile><featureDescription>
-        <feature refUID="1002">BSH.Common.Status.OperationState</feature>
-        <feature refUID="1005">BSH.Common.Setting.PowerState</feature>
-        <feature refUID="1006">BSH.Common.Option.Duration</feature>
+        <feature refUID="0220">BSH.Common.Status.OperationState</feature>
+        <feature refUID="0340">BSH.Common.Setting.PowerState</feature>
+        <feature refUID="0341">BSH.Common.Option.Duration</feature>
       </featureDescription>
-      <enumDescriptionList><enumDescription refENID="3000">
+      <enumDescriptionList><enumDescription refENID="0A10">
         <enumMember refValue="0">Inactive</enumMember>
         <enumMember refValue="3">Run</enumMember>
       </enumDescription></enumDescriptionList></featureMappingFile>`
@@ -84,7 +84,7 @@ func TestApplianceBuildsEntities(t *testing.T) {
 	if _, ok := a.EntityByName("BSH.Common.Status.OperationState"); !ok {
 		t.Error("entity not indexed by name")
 	}
-	if _, ok := a.Entity(0x1005); !ok {
+	if _, ok := a.Entity(0x0340); !ok {
 		t.Error("entity not indexed by uid")
 	}
 }
@@ -93,18 +93,18 @@ func TestApplianceConnectAppliesMandatory(t *testing.T) {
 	fs := &fakeSession{
 		mandResp: &Message{
 			Resource: "/ro/allMandatoryValues", Action: ActionResponse,
-			Data: []map[string]any{{"uid": 0x1002, "value": 3}, {"uid": 0x1005, "value": true}},
+			Data: []map[string]any{{"uid": 0x0220, "value": 3}, {"uid": 0x0340, "value": true}},
 		},
 	}
 	a := NewAppliance(fs, testDescription(t), nil)
 	if err := a.Connect(context.Background()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	op, _ := a.Entity(0x1002)
+	op, _ := a.Entity(0x0220)
 	if op.Value() != "Run" {
 		t.Errorf("OperationState = %v, want Run", op.Value())
 	}
-	pw, _ := a.Entity(0x1005)
+	pw, _ := a.Entity(0x0340)
 	if pw.Value() != true {
 		t.Errorf("PowerState = %v, want true", pw.Value())
 	}
@@ -127,9 +127,9 @@ func TestApplianceNotifyRouting(t *testing.T) {
 	// Simulate a NOTIFY /ro/values from the device.
 	fs.notify(&Message{
 		Resource: "/ro/values", Action: ActionNotify,
-		Data: []map[string]any{{"uid": 0x1002, "value": 3}},
+		Data: []map[string]any{{"uid": 0x0220, "value": 3}},
 	})
-	if op, _ := a.Entity(0x1002); op.Value() != "Run" {
+	if op, _ := a.Entity(0x0220); op.Value() != "Run" {
 		t.Errorf("notify not applied: %v", op.Value())
 	}
 	if updates == 0 {
@@ -145,15 +145,15 @@ func TestApplianceWriteValue(t *testing.T) {
 	a := NewAppliance(fs, testDescription(t), nil)
 	_ = a.Connect(context.Background())
 
-	if err := a.WriteValue(context.Background(), 0x1005, "true"); err != nil {
+	if err := a.WriteValue(context.Background(), 0x0340, "true"); err != nil {
 		t.Fatalf("WriteValue: %v", err)
 	}
-	if len(fs.written) != 1 || fs.written[0][0]["uid"] != 0x1005 {
+	if len(fs.written) != 1 || fs.written[0][0]["uid"] != 0x0340 {
 		t.Errorf("write not dispatched: %+v", fs.written)
 	}
 
 	// Float setting with step 1 must be written as an int (FK-6).
-	if err := a.WriteValue(context.Background(), 0x1006, 30.0); err != nil {
+	if err := a.WriteValue(context.Background(), 0x0341, 30.0); err != nil {
 		t.Fatalf("WriteValue float: %v", err)
 	}
 	last := fs.written[len(fs.written)-1][0]["value"]
@@ -164,8 +164,8 @@ func TestApplianceWriteValue(t *testing.T) {
 
 func TestApplianceWriteNotWritable(t *testing.T) {
 	a := NewAppliance(&fakeSession{}, testDescription(t), nil)
-	// 0x1002 is read-only.
-	if err := a.WriteValue(context.Background(), 0x1002, "x"); err == nil {
+	// 0x0220 is read-only.
+	if err := a.WriteValue(context.Background(), 0x0220, "x"); err == nil {
 		t.Fatal("expected not-writable error")
 	}
 }
@@ -173,13 +173,13 @@ func TestApplianceWriteNotWritable(t *testing.T) {
 func TestStartProgramStandard(t *testing.T) {
 	fs := &fakeSession{writeResp: &Message{Action: ActionResponse}}
 	a := NewAppliance(fs, testDescription(t), nil)
-	if _, err := a.StartProgram(context.Background(), 0x1015, nil, StartStandard); err != nil {
+	if _, err := a.StartProgram(context.Background(), 0x0620, nil, StartStandard); err != nil {
 		t.Fatalf("StartProgram: %v", err)
 	}
 	if len(fs.raw) != 1 || fs.raw[0].Resource != "/ro/activeProgram" || fs.raw[0].Action != ActionPost {
 		t.Errorf("standard start message wrong: %+v", fs.raw)
 	}
-	if fs.raw[0].Data[0]["program"] != 0x1015 {
+	if fs.raw[0].Data[0]["program"] != 0x0620 {
 		t.Errorf("program uid not set: %+v", fs.raw[0].Data)
 	}
 }
@@ -187,7 +187,7 @@ func TestStartProgramStandard(t *testing.T) {
 func TestStartProgramHobUsesSelected(t *testing.T) {
 	fs := &fakeSession{writeResp: &Message{Action: ActionResponse}}
 	a := NewAppliance(fs, testDescription(t), nil)
-	if _, err := a.StartProgram(context.Background(), 0x1015, nil, StartHob); err != nil {
+	if _, err := a.StartProgram(context.Background(), 0x0620, nil, StartHob); err != nil {
 		t.Fatalf("StartProgram hob: %v", err)
 	}
 	if len(fs.raw) != 1 || fs.raw[0].Resource != "/ro/selectedProgram" {
@@ -199,10 +199,10 @@ func TestStartProgramCommand(t *testing.T) {
 	// Add a StartProgram command to the description.
 	dd := `<?xml version="1.0"?><device>
       <description><type>Oven</type><brand>B</brand><model>M</model><version>2</version></description>
-      <commandList uid="0007"><command access="writeOnly" available="true" refCID="01" uid="2001"/></commandList>
+      <commandList uid="0500"><command access="writeOnly" available="true" refCID="01" uid="0503"/></commandList>
     </device>`
 	fm := `<featureMappingFile><featureDescription>
-        <feature refUID="2001">BSH.Common.Command.StartProgram</feature>
+        <feature refUID="0503">BSH.Common.Command.StartProgram</feature>
       </featureDescription></featureMappingFile>`
 	d, _ := profile.ParseDescription([]byte(dd), []byte(fm), nil)
 	fs := &fakeSession{writeResp: &Message{Action: ActionResponse}}
@@ -210,7 +210,7 @@ func TestStartProgramCommand(t *testing.T) {
 	if _, err := a.StartProgram(context.Background(), 0, nil, StartCommand); err != nil {
 		t.Fatalf("StartProgram command: %v", err)
 	}
-	if len(fs.written) != 1 || fs.written[0][0]["uid"] != 0x2001 {
+	if len(fs.written) != 1 || fs.written[0][0]["uid"] != 0x0503 {
 		t.Errorf("command start should write command uid: %+v", fs.written)
 	}
 }
@@ -230,7 +230,7 @@ func TestSelectProgram(t *testing.T) {
 	fs := &fakeSession{writeResp: &Message{Action: ActionResponse}}
 	a := NewAppliance(fs, testDescription(t), nil)
 	opts := []map[string]any{{"uid": 5, "value": 1}}
-	if _, err := a.SelectProgram(context.Background(), 0x1015, opts); err != nil {
+	if _, err := a.SelectProgram(context.Background(), 0x0620, opts); err != nil {
 		t.Fatalf("SelectProgram: %v", err)
 	}
 	if fs.raw[0].Resource != "/ro/selectedProgram" || fs.raw[0].Data[0]["options"] == nil {

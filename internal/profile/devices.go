@@ -203,7 +203,7 @@ func ResolveHaID(dc DeviceConfig, desc *Description) (string, HaIDSource, error)
 // devices.yaml that started before starts now.
 //
 // Non-ASCII is fine and is deliberately allowed — MQTT topic names are
-// UTF-8 (§1.5.4) and this project's default language is German, so
+// UTF-8 (MQTT 5.0 §1.5.4) and this project's default language is German, so
 // "Geschirrspüler" is the expected case, not an edge one. What is not
 // fine:
 //
@@ -213,7 +213,7 @@ func ResolveHaID(dc DeviceConfig, desc *Description) (string, HaIDSource, error)
 //     swallow every sibling appliance's command tree — including
 //     re-dispatching another appliance's writes onto this one.
 //   - A control character or a non-UTF-8 byte is a protocol violation
-//     (§1.5.4) that a strict broker rejects at CONNECT — after the
+//     (MQTT 5.0 §1.5.4) that a strict broker rejects at CONNECT — after the
 //     daemon has already reported itself healthy.
 //   - A name with no ASCII alphanumeric slugifies to the empty string,
 //     producing a discovery topic with an empty node id

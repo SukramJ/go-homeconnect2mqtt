@@ -1,45 +1,22 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, built with `go test -c`
-*.test
-
-# Code coverage profiles and other test artifacts
-*.out
-coverage.*
-*.coverprofile
-profile.cov
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
-go.work
-go.work.sum
-
-# env file
-.env
-
-# Editor/IDE
-# .idea/
-# .vscode/
-/.idea
-
-# build artefacts
+# Build output (make build, make release)
 /bin/
 /dist/
+*.exe
 
-# operator-local runtime config (templates are tracked; anchored to the repo
-# root with a leading slash so addon/config.yaml — the Home Assistant add-on
-# manifest — is NOT swallowed by these rules)
+# Test output
+coverage.out
+*.test
+*.prof
+
+# Configuration and keys of an installation. The leading slash keeps
+# addon/config.yaml, the manifest of the add-on, in the repository.
 /config.yaml
 /devices.yaml
-/tmp
-/profiles
+/profiles/
+.env
+
+# Local work
+/tmp/
+/.idea/
+/go.work
+/go.work.sum

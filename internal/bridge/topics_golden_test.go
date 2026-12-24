@@ -34,19 +34,13 @@ import (
 )
 
 // This file pins the other half of the wire: the state, command and
-// availability tree this daemon writes to and subscribes to, and — the
-// point of the exercise — that the TWO INDEPENDENT state-topic builders
-// agree.
+// availability tree this daemon writes to and subscribes to, and that the
+// state topic in discovery is the one the value is published on.
 //
-// This bridge composes an entity's state topic twice, in two packages,
-// from two separate featurePath implementations:
-//
-//	internal/hass/discovery.go:87   featurePath(e *homeconnect.Entity)
-//	internal/bridge/publish.go:48   featurePath(name string, uid int)
-//
-// The first goes into the retained discovery config as `state_topic`; the
-// second is where the value is actually published. Nothing compared them
-// until this file. A divergence leaves every entity pointing at a topic
+// Both packages take the topic from internal/layout now. They used to
+// compose it separately, internal/hass for the `state_topic` of the
+// discovery config and internal/bridge for the publish, and the comparison
+// here stays. A divergence leaves every entity pointing at a topic
 // nobody writes — permanently `unknown`, with nothing in the log and
 // nothing in Home Assistant's registry to notice it.
 //
@@ -56,9 +50,8 @@ import (
 //
 // # Pinned defects
 //
-//   - Two state-topic builders that can drift. Pinned by
-//     TestStateTopicBuildersAgree, which compares BUILDER against
-//     BUILDER and never consults the golden file, so it fails even
+//   - The state topic in discovery and the published one can differ. Pinned
+//     by TestStateTopicBuildersAgree, which compares the two directly and never consults the golden file, so it fails even
 //     immediately after a regeneration.
 //   - Commands and state overlapped before 0.15.0. The command subscription is
 //     still a sub-tree, <name>/set/<haId>/#, because the feature path is
@@ -364,7 +357,7 @@ func (s *subRecorder) Subscribe(_ context.Context, filter string, qos mqtt.QoS, 
 func (s *subRecorder) Unsubscribe(context.Context, string) error { return nil }
 
 // planeFor builds the REAL go-hamqtt publish plane over the recorder, at
-// a chosen MQTT_QOS and MQTT_RETAIN. It is the same construction
+// a chosen MQTT_QOS. It is the same construction
 // cmd/homeconnect2mqtt performs, so every assertion made against it is an
 // assertion about the shipped composition root.
 func planeFor(t *testing.T, rec *subRecorder, qos int) *haplane.Plane {
@@ -453,8 +446,8 @@ func pinBridgeQoS(t *testing.T, qos int) (*Bridge, *Device, *hass.Discovery, *su
 	return b, b.devices[0], disc, rec
 }
 
-// realStateTopics asks the production expression from device.go:250 —
-// d.topics.state(e) — for every entity, which is exactly the topic the
+// realStateTopics asks the production expression in onUpdate (device.go),
+// d.topics.state(e), for every entity, which is exactly the topic the
 // publish drain receives.
 func realStateTopics(d *Device) []string {
 	entities := d.app.Entities()
@@ -619,8 +612,7 @@ func TestTopicGolden(t *testing.T) {
 
 	availTopics := []string{dev.topics.Online(), dev.topics.ConnectionState()}
 	sort.Strings(availTopics)
-	// Read the availability LIST, which is what the payloads carry since
-	// F1; the flat availability_topic key is gone.
+	// Read the availability LIST, which is what the payloads carry; the flat availability_topic key is gone.
 	referenced := map[string]bool{}
 	for _, p := range mustPayloads(t, dev) {
 		list, _ := p["availability"].([]any)

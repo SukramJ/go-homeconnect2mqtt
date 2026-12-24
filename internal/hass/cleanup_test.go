@@ -203,7 +203,7 @@ func TestPublishDeviceReturnsTopics(t *testing.T) {
 //   - `t.NodeID == ""` and `t.ObjectID == ""` are subsumed by the node
 //     scope. The node-id-less forms parse with an empty NodeID, and the
 //     scope is a set of slugified device names, which profile's
-//     validateDeviceName (since F2) refuses to let be empty — so
+//     validateDeviceName refuses to let be empty — so
 //     nodes[""] can never be true.
 //
 // They are kept because each states an intent the next one does not, and

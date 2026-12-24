@@ -226,18 +226,18 @@ func TestParseProgram(t *testing.T) {
 func TestParseSkipsBadUID(t *testing.T) {
 	broken := `<?xml version="1.0"?><device>
       <description><type>X</type><brand>B</brand><model>M</model><version>1</version></description>
-      <statusList uid="0001">
+      <statusList uid="0300">
         <status access="read" refCID="01" uid="GARBAGE" />
-        <status access="read" refCID="01" uid="1001" />
+        <status access="read" refCID="01" uid="0312" />
       </statusList>
     </device>`
-	fm := `<featureMappingFile><featureDescription><feature refUID="1001">Muster.Toaster.Status.Lift</feature></featureDescription></featureMappingFile>`
+	fm := `<featureMappingFile><featureDescription><feature refUID="0312">Muster.Toaster.Status.Lift</feature></featureDescription></featureMappingFile>`
 	d, err := ParseDescription([]byte(broken), []byte(fm), nil)
 	if err != nil {
 		t.Fatalf("ParseDescription should tolerate bad element: %v", err)
 	}
-	if _, ok := d.ByUID(0x1001); !ok {
-		t.Error("valid sibling 0x1001 should still be parsed")
+	if _, ok := d.ByUID(0x0312); !ok {
+		t.Error("valid sibling 0x0312 should still be parsed")
 	}
 	if len(d.Entries) != 1 {
 		t.Errorf("expected 1 entry (garbage skipped), got %d", len(d.Entries))
@@ -248,11 +248,11 @@ func TestParseUppercaseExecution(t *testing.T) {
 	// Some appliances send the value in capitals; the parser lowercases.
 	dd := `<?xml version="1.0"?><device>
       <description><type>X</type><brand>B</brand><model>M</model><version>1</version></description>
-      <programGroup uid="000B"><program execution="SELECTANDSTART" uid="1015"/></programGroup>
+      <programGroup uid="0100"><program execution="SELECTANDSTART" uid="0130"/></programGroup>
     </device>`
-	fm := `<featureMappingFile><featureDescription><feature refUID="1015">Muster.Toaster.Program.Bagel</feature></featureDescription></featureMappingFile>`
+	fm := `<featureMappingFile><featureDescription><feature refUID="0130">Muster.Toaster.Program.Bagel</feature></featureDescription></featureMappingFile>`
 	d, _ := ParseDescription([]byte(dd), []byte(fm), nil)
-	e, _ := d.ByUID(0x1015)
+	e, _ := d.ByUID(0x0130)
 	if e.Execution != "selectandstart" {
 		t.Errorf("execution = %q, want selectandstart", e.Execution)
 	}

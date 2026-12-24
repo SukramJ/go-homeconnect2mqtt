@@ -79,21 +79,21 @@ func smallDescription(t *testing.T) *profile.Description {
 	t.Helper()
 	dd := `<?xml version="1.0"?><device>
       <description><type>Dishwasher</type><brand>BOSCH</brand><model>M</model><version>2</version></description>
-      <statusList uid="0001">
-        <status access="read" available="true" enumerationType="3000" refCID="03" uid="1002"/>
-      </statusList>
-      <settingList uid="0003">
-        <setting access="readWrite" available="true" refCID="01" uid="1005"/>
+      <settingList uid="0300">
+        <setting access="readWrite" available="true" refCID="01" uid="0340"/>
       </settingList>
+      <statusList uid="0200">
+        <status access="read" available="true" enumerationType="0A10" refCID="03" uid="0220"/>
+      </statusList>
       <enumerationTypeList>
-        <enumerationType enid="3000"><enumeration value="0"/><enumeration value="3"/></enumerationType>
+        <enumerationType enid="0A10"><enumeration value="0"/><enumeration value="3"/></enumerationType>
       </enumerationTypeList>
     </device>`
 	fm := `<featureMappingFile><featureDescription>
-        <feature refUID="1002">BSH.Common.Status.OperationState</feature>
-        <feature refUID="1005">BSH.Common.Setting.PowerState</feature>
+        <feature refUID="0220">BSH.Common.Status.OperationState</feature>
+        <feature refUID="0340">BSH.Common.Setting.PowerState</feature>
       </featureDescription>
-      <enumDescriptionList><enumDescription refENID="3000">
+      <enumDescriptionList><enumDescription refENID="0A10">
         <enumMember refValue="0">Inactive</enumMember>
         <enumMember refValue="3">Run</enumMember>
       </enumDescription></enumDescriptionList></featureMappingFile>`
@@ -169,7 +169,7 @@ func startPublisher(t *testing.T, b *Bridge, d *Device) {
 }
 
 func TestFeaturePath(t *testing.T) {
-	if got := layout.FeaturePath("BSH.Common.Status.OperationState", 0x1002); got != "BSH/Common/Status/OperationState" {
+	if got := layout.FeaturePath("BSH.Common.Status.OperationState", 0x0220); got != "BSH/Common/Status/OperationState" {
 		t.Errorf("featurePath = %q", got)
 	}
 	if got := layout.FeaturePath("", 0x1234); got != "_uid/4660" {
@@ -221,7 +221,7 @@ func TestOnUpdatePublishesState(t *testing.T) {
 	b, stub := buildTestBridge(t)
 	dev := b.devices[0]
 	startPublisher(t, b, dev)
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1002, "value": 3}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0220, "value": 3}})
 	waitForVal(t, stub, testStatus+"/BSH/Common/Status/OperationState", "Run")
 }
 
@@ -230,7 +230,7 @@ func TestOnUpdatePublishesBool(t *testing.T) {
 	b, stub := buildTestBridge(t)
 	dev := b.devices[0]
 	startPublisher(t, b, dev)
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1005, "value": true}})
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0340, "value": true}})
 	waitForVal(t, stub, testStatus+"/BSH/Common/Setting/PowerState", true)
 	if raw := stub.get(testStatus + "/BSH/Common/Setting/PowerState"); !strings.HasPrefix(raw, `{"val":true,"ts":`) {
 		t.Errorf("payload = %q, want a status object with a JSON boolean", raw)
@@ -303,12 +303,12 @@ func TestConnectedNeedsEveryApplianceDown(t *testing.T) {
 func TestStatusValue(t *testing.T) {
 	b, _ := buildTestBridge(t)
 	dev := b.devices[0]
-	dev.app.ApplyValues([]map[string]any{{"uid": 0x1002, "value": 3}})
-	e, _ := dev.app.Entity(0x1002)
+	dev.app.ApplyValues([]map[string]any{{"uid": 0x0220, "value": 3}})
+	e, _ := dev.app.Entity(0x0220)
 	if got := statusValue(e); got != "Run" {
 		t.Errorf("statusValue enum = %v", got)
 	}
-	unset, _ := dev.app.Entity(0x1005)
+	unset, _ := dev.app.Entity(0x0340)
 	if got := statusValue(unset); got != nil {
 		t.Errorf("statusValue without a value = %v, want nil (an empty retained payload)", got)
 	}

@@ -67,7 +67,7 @@ func (r *bundleRecorder) written() int {
 	return len(r.bundles) + len(r.configs)
 }
 
-// TestTheDocumentsComponentsAreThePinnedPayloads carries the
+// TestTheDocumentsComponentsArePinnedPayloads carries the
 // byte equality over to the document.
 //
 // A component inside a device document and the per-entity config of the
@@ -403,7 +403,7 @@ func TestAnEmptyDocumentIsWithheld(t *testing.T) {
 // TestABlockingDocumentIsWithheld. A document refused for a reason no
 // single component carries — here the origin block a device document
 // requires, which Home Assistant's DEVICE_DISCOVERY_SCHEMA refuses the whole
-// document for (components/mqtt/schemas.py:214-227) — is not published at
+// document for (components/mqtt/schemas.py:214-227 in 2026.10.0) — is not published at
 // all.
 //
 // The document is made blocking by a deliberately invalid document rather
@@ -706,7 +706,7 @@ func TestCuratedOmissionsAreCountedAndSaidOutLoud(t *testing.T) {
 // schema refuses the component when it is set up. Two are findings Home
 // Assistant refuses the WHOLE document for: a platform outside
 // SUPPORTED_COMPONENTS and a missing unique_id
-// (components/mqtt/schemas.py:199-211). Containing those is what keeps the
+// (components/mqtt/schemas.py:199-211 in 2026.10.0). Containing those is what keeps the
 // rest of the appliance: the omission cures the document.
 func TestEveryComponentFindingIsContained(t *testing.T) {
 	cases := []struct {

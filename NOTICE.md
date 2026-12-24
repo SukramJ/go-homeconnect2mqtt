@@ -27,8 +27,10 @@ homeconnect_local_hass, Copyright 2025 chris_mc1, MIT
 
 - Source: <https://github.com/chris-mc1/homeconnect_local_hass>, the
   descriptions of its entities (`entity_descriptions/`).
-- Portions: the lists of features per appliance, with their platforms and
-  units, in `docs/04-device-mapping.md`.
+- Portions, all in `docs/04-device-mapping.md`: the lists of features per
+  appliance with their key names, platforms, device classes, categories and
+  units, the values that count as on and off, the pairs of power states that
+  make a switch, and the rules for the entities made from several features.
 
 ## Other projects
 
