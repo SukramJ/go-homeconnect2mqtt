@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -50,7 +50,7 @@ var disjointSiblingRoots = []string{"homeconnect2", "hc", "homeconnectx", "home"
 // Every MQTT topic in a payload is `"<root>/…"`; no other string in one
 // begins with `"homeconnect/`, because every identity string
 // (`unique_id`, `identifiers`, `default_entity_id`) uses the `homeconnect_`
-// underscore form — which is F8 restated: MQTT_TOPIC appears in none of
+// underscore form: MQTT_TOPIC appears in none of
 // them, and the topics are the only place two instances differ.
 func reRooted(t *testing.T, raw []byte, root string) []byte {
 	t.Helper()
@@ -183,7 +183,7 @@ func TestTheReadBackClaimsTheConventionsDocument(t *testing.T) {
 // TestAttributionOverTheWholeCatalogue is the pin for the nested-sibling
 // defect, over all four pinned configurations.
 //
-// Four claims, and the middle two are the finding:
+// Four claims, and the middle two are what went wrong:
 //
 //   - Ours are all ours. Every component this instance publishes is
 //     claimed, in every configuration — the over-correction direction, and

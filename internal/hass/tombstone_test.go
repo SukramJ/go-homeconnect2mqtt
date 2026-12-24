@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -84,7 +84,8 @@ func cloneBundle(b *discovery.Bundle) *discovery.Bundle {
 	return &out
 }
 
-// TestTheCuratedFlipRemovesWhatItStopsPublishing is the finding, driven.
+// TestTheCuratedFlipRemovesWhatItStopsPublishing runs the whole
+// flip.
 //
 // Flipping HASS_DISCOVERY from `full` to `curated` used to leave every
 // component the curated filter drops behind in Home Assistant — with its
@@ -207,7 +208,7 @@ func TestATombstoneNeverOverwritesALiveComponent(t *testing.T) {
 func TestEveryFailureDirectionOfTheReadBackProducesFewerTombstones(t *testing.T) {
 	d := New(nil, goldenPrefix, goldenRoot, "en", false, slog.New(slog.DiscardHandler))
 	// Both carry the two-source availability list every rendered payload
-	// has carried since F1, because that list is where attribution now
+	// has carried since both levels are declared, because that list is where attribution now
 	// lives: `<root>/status` is an exact string, and a fixture without it
 	// is not a smaller real payload but one this daemon never publishes.
 	ours := `{"platform":"sensor","unique_id":"homeconnect_geschirrspuler_a",` +
@@ -532,7 +533,7 @@ func TestTheCuratedWarningDescribesTheBehaviourThisReleaseHas(t *testing.T) {
 // matters survived the whole suite. What it costs is real here: a removal
 // entry whose platform is not one Home Assistant supports over MQTT is one
 // of the few findings Home Assistant refuses a WHOLE document for
-// (components/mqtt/schemas.py:207-211), so publishing it would cost the
+// (components/mqtt/schemas.py:207-211 in 2026.10.0), so publishing it would cost the
 // appliance every entity.
 //
 // Since 0.15.2 such an entry is contained like any other attributable

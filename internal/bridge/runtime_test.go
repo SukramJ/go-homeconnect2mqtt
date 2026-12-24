@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -22,11 +22,9 @@ import (
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/hass"
 )
 
-// The pins for the planes that moved onto go-hamqtt at ADR 0070 phase 7
-// step 5. Every delivery-guarantee assertion here reads the QoS byte and
+// The pins for the planes that moved onto go-hamqtt. Every delivery-guarantee assertion here reads the QoS byte and
 // the retain flag off the TRANSPORT call, never off the constant that
-// produced it — that is what let the F9 pin survive this whole plane
-// moving, and it is what has to keep being true for the next step.
+// produced it — so the assertions hold whichever code publishes.
 
 // logSink captures log records so a handler whose only other effect is a
 // network call can still be observed.
@@ -95,7 +93,7 @@ func TestStatusItemsAreRetainedAtQoSZero(t *testing.T) {
 	}
 }
 
-// TestCommandFilterIsDisjointFromTheStateTree is F4's resolution written as
+// TestCommandFilterIsDisjointFromTheStateTree is the separation written as
 // an assertion.
 //
 // Before 0.15.0 this file held the opposite: the command filter was the
@@ -162,13 +160,13 @@ func TestCommandRouterRoutesEveryAdvertisedCommandTopic(t *testing.T) {
 		}
 	}
 	// And the daemon's own state tree no longer arrives on the route —
-	// F4, resolved by the layout — while the guard before dispatch stays.
+	// The layout keeps them apart — while the guard before dispatch stays.
 	own := realStateTopics(dev)[0]
 	if b.commands.Claims(own) {
-		t.Errorf("%s is claimed by a command route (F4)", own)
+		t.Errorf("%s is claimed by a command route", own)
 	}
 	if shouldDispatch(dev, own, false) {
-		t.Errorf("%s is one of this daemon's own publishes and the handler would dispatch it (F4)", own)
+		t.Errorf("%s is one of this daemon's own publishes and the handler would dispatch it", own)
 	}
 }
 
@@ -206,7 +204,7 @@ func TestARoutedCommandReachesTheHandlerOffTheReadLoop(t *testing.T) {
 	}
 }
 
-// TestTheDaemonsOwnStateEchoIsNotDispatched is the F4 guard driven
+// TestTheDaemonsOwnStateEchoIsNotDispatched is the guard driven
 // end to end rather than asserted on shouldDispatch alone.
 func TestTheDaemonsOwnStateEchoIsNotDispatched(t *testing.T) {
 	b, dev, _, rec := pinBridge(t)
@@ -327,8 +325,7 @@ func TestPerDeviceRoutesCannotOverlap(t *testing.T) {
 // TestWillRowMatchesTheWillTheRuntimeStates measures the one row of
 // topics.json that was prose nothing checked.
 //
-// `publish_qos_retain.bridge_will` said "qos=0 retain=true" from #40 until
-// this step, and the will had gone out at MQTT_QOS since #41 fixed F1 —
+// `publish_qos_retain.bridge_will` said "qos=0 retain=true" from #40 on, and the will had gone out at MQTT_QOS since #41 —
 // the row went stale in the commit that changed the thing it describes,
 // because nothing read it. This is what reads it.
 func TestWillRowMatchesTheWillTheRuntimeStates(t *testing.T) {
@@ -448,7 +445,7 @@ func TestTheRouterItselfDropsARetainedDelivery(t *testing.T) {
 // match, and the birth handler's republish is idempotent), but
 // openccu-loom measured a doubled physical action from the same shape.
 // v0.42.0 subscribes the two config-topic filters `<prefix>/+/+/config`
-// and `<prefix>/+/+/+/config` instead (go-hamqtt HQ-P1-peer-04), which
+// and `<prefix>/+/+/+/config` instead, which
 // cover every config topic form and do not match the birth topic.
 //
 // The test fails if another subscription is added under the discovery

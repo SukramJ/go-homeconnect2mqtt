@@ -1,9 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
+
 name: "Add-on: Build and Push"
 #
 # Builds the Home Assistant add-on image (addon/Dockerfile: HA base + bashio +
 # run.sh entrypoint) once per architecture and pushes per-arch tags to ghcr.io.
 # The add-on manifest references ghcr.io/sukramj/go-homeconnect2mqtt-addon-{arch};
-# the Supervisor substitutes {arch} (amd64/aarch64) and pulls it.
+# the Supervisor puts the architecture there and pulls it. Only amd64 is built.
 # Triggered on tag pushes and via workflow_dispatch.
 # yamllint disable-line rule:truthy
 on:
@@ -94,8 +97,7 @@ jobs:
           file: ./addon/Dockerfile
           platforms: ${{ matrix.platform }}
           push: true
-          # HA Supervisor expects a plain image, not an OCI index with
-          # attestations, so disable provenance/SBOM manifests.
+          # One plain image per tag: no provenance attestation is generated.
           provenance: false
           build-args: |
             BUILD_FROM=${{ matrix.base }}

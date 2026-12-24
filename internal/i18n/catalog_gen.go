@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
-
-// Code generated from the official Home Connect integration strings. DO NOT EDIT.
-// (home-assistant/core) joined with aiohomeconnect feature keys; the German
-// labels are project-authored (the integration's de.json is not shipped in
-// source). Operators override/extend via mapping.yaml + this catalogue.
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package i18n
 
-// enumDEGen maps a normalized enum member name to its German label.
-
-// enumDEGen maps a normalized enum member name to its German label.
-
-// enumDEGen maps a normalized enum member name to its German label.
+// enumDEGen maps a normalized enum member name to its German label. The keys
+// are the members Home Assistant Core's integration home_connect has strings
+// for, and those of appliances this project ran against; the labels are
+// written for this project. The table is edited by hand: no generator is in
+// the repository.
 var enumDEGen = map[string]string{
 	"1000w":                                  "1000 W",
 	"1000watt":                               "1000 Watt",

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 # Multi-stage build: cgo + OpenSSL + -tags tlspsk, like the add-on image, so
 # the standalone image supports BOTH AES (ws://host:80) and TLS-PSK
 # (wss://host:443, older appliances) — see docs/01-protocol.md §4. The
 # runtime is Alpine (musl + the OpenSSL libraries the binary links), running
 # as uid 65532 like the distroless image it replaces.
-# Operator-editable assets (devices.yaml / mapping.yaml) live NEXT TO the
-# binary rather than being go:embed-ed, so they can be patched without a
-# rebuild.
+# mapping.yaml and the two templates lie beside the binary in /app, not
+# embedded in it, so they can be changed without a rebuild. config.yaml and
+# devices.yaml of the installation belong into the volume /config.
 
 # ---------- Stage 1: build ----------
 FROM golang:1.27.5-alpine AS builder
@@ -42,7 +43,8 @@ RUN apk add --no-cache libssl3 libcrypto3 ca-certificates && \
     adduser -S -D -H -u 65532 -G nonroot -h /home/nonroot nonroot
 WORKDIR /app
 COPY --from=builder /out/homeconnect2mqtt /out/hc-util /app/
-COPY --from=builder /src/config-template.yaml /src/devices-template.yaml /src/mapping.yaml /app/
+COPY --from=builder /src/config-template.yaml /src/devices-template.yaml /src/mapping.yaml /src/LICENSE /src/NOTICE.md /app/
+COPY --from=builder /src/licenses /app/licenses
 VOLUME ["/config"]
 ENV XDG_CONFIG_HOME=/config
 EXPOSE 8080

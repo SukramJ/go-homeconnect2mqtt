@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package profile
 
@@ -197,14 +197,13 @@ func ResolveHaID(dc DeviceConfig, desc *Description) (string, HaIDSource, error)
 //
 // The name is the operator's. Since 0.15.0 it is in no MQTT topic any more
 // — the haId is the device segment — but it is still slugified into the
-// discovery config topic's node id and the device identifiers (F2 of
-// notes/adr0070-phase7-measurement.md), and the migration sweep still
+// discovery config topic's node id and the device identifiers, and the migration sweep still
 // rebuilds the topics an earlier release published under it. The rules
 // below are the ones those releases enforced, kept unchanged so a
 // devices.yaml that started before starts now.
 //
 // Non-ASCII is fine and is deliberately allowed — MQTT topic names are
-// UTF-8 (§1.5.4) and this project's default language is German, so
+// UTF-8 (MQTT 5.0 §1.5.4) and this project's default language is German, so
 // "Geschirrspüler" is the expected case, not an edge one. What is not
 // fine:
 //
@@ -214,7 +213,7 @@ func ResolveHaID(dc DeviceConfig, desc *Description) (string, HaIDSource, error)
 //     swallow every sibling appliance's command tree — including
 //     re-dispatching another appliance's writes onto this one.
 //   - A control character or a non-UTF-8 byte is a protocol violation
-//     (§1.5.4) that a strict broker rejects at CONNECT — after the
+//     (MQTT 5.0 §1.5.4) that a strict broker rejects at CONNECT — after the
 //     daemon has already reported itself healthy.
 //   - A name with no ASCII alphanumeric slugifies to the empty string,
 //     producing a discovery topic with an empty node id

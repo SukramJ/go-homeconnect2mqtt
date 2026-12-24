@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -24,8 +24,8 @@ type stubPub struct {
 func newStubPub() *stubPub { return &stubPub{pubs: map[string]string{}} }
 
 // PublishBundle satisfies ConfigWriter. This stub drives the per-entity
-// builder only; a test that wants the device-document path uses the
-// recorder in hamqtt_test.go.
+// builder only; a test that wants the device-document path uses
+// bundleRecorder in bundle_test.go.
 func (s *stubPub) PublishBundle(context.Context, *discovery.Bundle) (bool, error) {
 	return false, errors.New("stubPub: the device document path is not driven here")
 }
@@ -43,35 +43,35 @@ func buildEntities(t *testing.T) (*homeconnect.Appliance, []*homeconnect.Entity)
 	t.Helper()
 	dd := `<?xml version="1.0"?><device>
       <description><type>Dishwasher</type><brand>BOSCH</brand><model>SMV6</model><version>2</version></description>
-      <statusList uid="0001">
-        <status access="read" available="true" enumerationType="3000" refCID="03" uid="1002"/>
-        <status access="read" available="true" refCID="07" uid="1003"/>
-        <status access="read" available="true" refCID="01" uid="1004"/>
-      </statusList>
-      <settingList uid="0003">
-        <setting access="readWrite" available="true" enumerationType="3000" refCID="03" uid="1005"/>
-        <setting access="readWrite" available="true" refCID="01" uid="1006"/>
-        <setting access="readWrite" available="true" refCID="04" uid="1007" min="0" max="90" stepSize="1"/>
+      <settingList uid="0300">
+        <setting access="readWrite" available="true" enumerationType="0A10" refCID="03" uid="0340"/>
+        <setting access="readWrite" available="true" refCID="01" uid="0341"/>
+        <setting access="readWrite" available="true" refCID="04" uid="0342" min="0" max="90" stepSize="1"/>
       </settingList>
-      <eventList uid="0005"><event enumerationType="3000" refCID="03" uid="1009"/></eventList>
-      <commandList uid="0007"><command access="writeOnly" available="true" refCID="01" uid="100D"/></commandList>
-      <programGroup uid="000B"><program available="true" uid="1015"/></programGroup>
-      <activeProgram access="readWrite" uid="1019"/>
-      <enumerationTypeList><enumerationType enid="3000"><enumeration value="0"/><enumeration value="1"/></enumerationType></enumerationTypeList>
+      <statusList uid="0200">
+        <status access="read" available="true" enumerationType="0A10" refCID="03" uid="0220"/>
+        <status access="read" available="true" refCID="07" uid="0221"/>
+        <status access="read" available="true" refCID="01" uid="0222"/>
+      </statusList>
+      <eventList uid="0400"><event enumerationType="0A10" refCID="03" uid="0430"/></eventList>
+      <commandList uid="0500"><command access="writeOnly" available="true" refCID="01" uid="0510"/></commandList>
+      <programGroup uid="0600"><program available="true" uid="0620"/></programGroup>
+      <activeProgram access="readWrite" uid="0701"/>
+      <enumerationTypeList><enumerationType enid="0A10"><enumeration value="0"/><enumeration value="1"/></enumerationType></enumerationTypeList>
     </device>`
 	fm := `<featureMappingFile><featureDescription>
-        <feature refUID="1002">BSH.Common.Status.OperationState</feature>
-        <feature refUID="1003">BSH.Common.Status.Temp</feature>
-        <feature refUID="1004">BSH.Common.Status.DoorState</feature>
-        <feature refUID="1005">BSH.Common.Setting.Program</feature>
-        <feature refUID="1006">BSH.Common.Setting.ChildLock</feature>
-        <feature refUID="1007">BSH.Common.Option.Duration</feature>
-        <feature refUID="1009">BSH.Common.Event.Problem</feature>
-        <feature refUID="100D">BSH.Common.Command.AbortProgram</feature>
-        <feature refUID="1015">Dishcare.Dishwasher.Program.Eco50</feature>
-        <feature refUID="1019">BSH.Common.Root.ActiveProgram</feature>
+        <feature refUID="0220">BSH.Common.Status.OperationState</feature>
+        <feature refUID="0221">BSH.Common.Status.Temp</feature>
+        <feature refUID="0222">BSH.Common.Status.DoorState</feature>
+        <feature refUID="0340">BSH.Common.Setting.Program</feature>
+        <feature refUID="0341">BSH.Common.Setting.ChildLock</feature>
+        <feature refUID="0342">BSH.Common.Option.Duration</feature>
+        <feature refUID="0430">BSH.Common.Event.Problem</feature>
+        <feature refUID="0510">BSH.Common.Command.AbortProgram</feature>
+        <feature refUID="0620">Dishcare.Dishwasher.Program.Eco50</feature>
+        <feature refUID="0701">BSH.Common.Root.ActiveProgram</feature>
       </featureDescription>
-      <enumDescriptionList><enumDescription refENID="3000">
+      <enumDescriptionList><enumDescription refENID="0A10">
         <enumMember refValue="0">Off</enumMember><enumMember refValue="1">On</enumMember>
       </enumDescription></enumDescriptionList></featureMappingFile>`
 	d, err := profile.ParseDescription([]byte(dd), []byte(fm), nil)
@@ -204,11 +204,9 @@ func TestPublishDevice(t *testing.T) {
 
 type fakeEnricher struct{}
 
-// DeviceClass returns a class Home Assistant's sensor platform actually
-// declares. It used to return "custom_class", which it does not: sensor was
-// treated as an open vocabulary (F13) and any string was published, so the
-// entity was dropped by Home Assistant during schema validation, silently.
-// The refusal path is covered by TestEnrichmentOverrideIsRefusedWhenThe
+// DeviceClass returns a class that Home Assistant's sensor platform declares
+// for Status.Temp, and one it does not declare for Status.OperationState. The
+// refusal path is covered by TestEnrichmentOverrideIsRefusedWhenThe
 // PlatformDoesNotDeclareIt below.
 func (fakeEnricher) DeviceClass(feature string) (string, bool) {
 	switch feature {
@@ -252,7 +250,7 @@ func TestEnrichmentOverride(t *testing.T) {
 	}
 }
 
-// TestEnrichmentOverrideIsRefusedWhenThePlatformDoesNotDeclareIt is F13 as a
+// TestEnrichmentOverrideIsRefusedWhenThePlatformDoesNotDeclareIt is the rule as a
 // unit test, independent of the shipped catalogue and of the pin fixture:
 // an operator override naming a class the target platform does not declare
 // must not reach the payload, because Home Assistant would then drop the
@@ -280,7 +278,7 @@ func TestEnrichmentOverrideIsRefusedWhenThePlatformDoesNotDeclareIt(t *testing.T
 		t.Error("the entity itself was dropped; the refusal must drop the KEY, not the entity")
 	}
 	// The refusal falls back to the HEURISTIC class rather than clearing the
-	// key, which is what keeps an enum sensor's options list (F13's rider).
+	// key, which is what keeps an enum sensor's options list.
 	if p["device_class"] != deviceClassEnum {
 		t.Errorf("device_class = %v, want %q: a refused override leaves the heuristic in place",
 			p["device_class"], deviceClassEnum)

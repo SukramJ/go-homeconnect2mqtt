@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -122,18 +122,18 @@ func commandDescription(t *testing.T, deviceType string) *profile.Description {
 	t.Helper()
 	dd := `<?xml version="1.0"?><device>
       <description><type>` + deviceType + `</type><brand>BOSCH</brand><model>M</model><version>2</version></description>
-      <settingList uid="0003">
-        <setting access="readWrite" available="true" refCID="01" uid="1005"/>
+      <settingList uid="0300">
+        <setting access="readWrite" available="true" refCID="01" uid="0340"/>
       </settingList>
-      <programGroup uid="000B"><program available="true" execution="selectandstart" uid="1015"/></programGroup>
-      <activeProgram access="readWrite" uid="1019"/>
-      <selectedProgram access="readWrite" uid="101A"/>
+      <programGroup uid="0600"><program available="true" execution="selectandstart" uid="0620"/></programGroup>
+      <activeProgram access="readWrite" uid="0701"/>
+      <selectedProgram access="readWrite" uid="0702"/>
     </device>`
 	fm := `<featureMappingFile><featureDescription>
-        <feature refUID="1005">BSH.Common.Setting.PowerState</feature>
-        <feature refUID="1015">Dishcare.Dishwasher.Program.Eco50</feature>
-        <feature refUID="1019">BSH.Common.Root.ActiveProgram</feature>
-        <feature refUID="101A">BSH.Common.Root.SelectedProgram</feature>
+        <feature refUID="0340">BSH.Common.Setting.PowerState</feature>
+        <feature refUID="0620">Dishcare.Dishwasher.Program.Eco50</feature>
+        <feature refUID="0701">BSH.Common.Root.ActiveProgram</feature>
+        <feature refUID="0702">BSH.Common.Root.SelectedProgram</feature>
       </featureDescription></featureMappingFile>`
 	d, err := profile.ParseDescription([]byte(dd), []byte(fm), nil)
 	if err != nil {
@@ -179,7 +179,7 @@ func TestHandleSetWritesScalar(t *testing.T) {
 	if len(writes) != 1 {
 		t.Fatalf("expected 1 /ro/values write, got %d", len(writes))
 	}
-	if dataInt(writes[0].Data[0]["uid"]) != 0x1005 {
+	if dataInt(writes[0].Data[0]["uid"]) != 0x0340 {
 		t.Errorf("wrong uid: %+v", writes[0].Data)
 	}
 }
@@ -221,7 +221,7 @@ func TestHandleSetSelectProgramByName(t *testing.T) {
 	dev, sock := connectedDevice(t, "Dishwasher")
 	sendSet(t, b, dev, "BSH/Common/Root/SelectedProgram", []byte("Dishcare.Dishwasher.Program.Eco50"))
 	sel := sock.sentTo("/ro/selectedProgram")
-	if len(sel) != 1 || dataInt(sel[0].Data[0]["program"]) != 0x1015 {
+	if len(sel) != 1 || dataInt(sel[0].Data[0]["program"]) != 0x0620 {
 		t.Errorf("select-by-name wrong: %+v", sel)
 	}
 }

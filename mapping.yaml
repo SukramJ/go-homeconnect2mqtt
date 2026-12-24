@@ -1,8 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+#
 # go-homeconnect2mqtt — feature enrichment & curation catalogue.
 #
-# GENERATED to mirror the official Home Assistant `home_connect` integration
-# (names, device_class, entity_category). German names are project-authored;
-# English names are the official strings. Operator-patchable + lenient loading.
+# The features Home Assistant Core's integration `home_connect` has entities
+# for carry its English names, device_class and entity_category; the German
+# names are written for this project. Edit it as you like: an entry is optional,
+# and so is every field.
 # Enum/dropdown VALUES are localized separately via internal/i18n.
 #
 # Per feature (all optional): name / name_de / device_class / unit / state_class /

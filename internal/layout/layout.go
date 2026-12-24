@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package layout is the single source of this daemon's MQTT topic layout.
 //
@@ -22,7 +22,7 @@
 // a topic nobody writes (permanently `unknown`) or a button writes to a
 // topic nobody handles (a press that does nothing), with nothing in the log
 // and nothing in Home Assistant's registry to notice. See
-// notes/adr0070-phase7-measurement.md, findings F1, F3 and F6.
+// 
 //
 // # The grammar (0.15.0, openccu-loom ADR 0083)
 //
@@ -46,7 +46,7 @@
 // `BSH/Common/Setting/PowerState`), every segment made topic-safe by
 // topic.Safe. The discovery *config* topic, which slugifies the device name,
 // is not part of this layout — it is identity-bearing and belongs to
-// internal/hass (see F2).
+// internal/hass.
 //
 // The layout the daemon published before 0.15.0 lives on in legacy.go, for
 // the one job left to it: finding what the old release left retained.
@@ -146,7 +146,7 @@ func (d Device) Set(item ...string) string {
 func (d Device) Online() string { return d.Status(itemOnline) }
 
 // ConnectionState is the appliance link state. It is published retained
-// and referenced by no discovery payload (F7, deliberately left).
+// and referenced by no discovery payload (deliberately left).
 func (d Device) ConnectionState() string { return d.Status(itemConnectionState) }
 
 // State is where a feature's value is published and what the discovery
@@ -167,7 +167,7 @@ func (d Device) ControlCommand(key string) string { return d.Set(controlPrefix, 
 // CommandFilter is the subscription that covers every command topic of
 // this device, `<name>/set/<haId>/#`. The feature path is variable-depth,
 // so no fixed-arity filter fits — but unlike the old `<root>/<device>/#`
-// it no longer matches a single state topic of the daemon's own (F4).
+// it no longer matches a single state topic of the daemon's own.
 func (d Device) CommandFilter() string { return d.setBase() + "#" }
 
 func (d Device) setBase() string {

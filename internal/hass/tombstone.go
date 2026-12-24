@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -10,8 +10,8 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// This file is the half of the device-document migration ADR 0070 phase 7
-// step 6 deferred: a component this daemon stops publishing is REMOVED from
+// This file is the half of the device-document migration that deals with
+// what is gone: a component this daemon stops publishing is REMOVED from
 // Home Assistant instead of being left behind.
 //
 // A device document does not delete a component by omitting it. Home
@@ -43,7 +43,7 @@ import (
 // retained document written by a SIBLING INSTANCE. It is reachable here:
 // two instances with different MQTT_TOPIC roots, the same HASS_BASE_TOPIC
 // and an appliance name in common address the SAME document topic, because
-// MQTT_TOPIC appears in neither the discovery prefix nor the node id (F8).
+// MQTT_TOPIC appears in neither the discovery prefix nor the node id.
 // [Discovery.BundleComponents] therefore judges every component by
 // [Discovery.IsOwnConfig] — the payload rule, the only one that can tell
 // the two apart — and a component that is not provably ours is not prior

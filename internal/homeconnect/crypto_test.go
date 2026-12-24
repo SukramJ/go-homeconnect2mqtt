@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package homeconnect
 
@@ -98,7 +98,7 @@ func TestRoundTripMultiFrame(t *testing.T) {
 			t.Fatalf("client.Encrypt[%d]: %v", i, err)
 		}
 		// Server verifies what the client signed with 'E'.
-		got, err := server.open(encryptDirection, frame)
+		got, err := server.open(fromClient, frame)
 		if err != nil {
 			t.Fatalf("server.open[%d]: %v", i, err)
 		}
@@ -110,7 +110,7 @@ func TestRoundTripMultiFrame(t *testing.T) {
 	// Server -> client direction ('C').
 	serverMsgs := []string{"resp1", strings.Repeat("z", 40)}
 	for i, msg := range serverMsgs {
-		frame, err := server.seal(decryptDirection, []byte(msg))
+		frame, err := server.seal(fromAppliance, []byte(msg))
 		if err != nil {
 			t.Fatalf("server.seal[%d]: %v", i, err)
 		}
@@ -130,7 +130,7 @@ func TestTamperedFrameRejected(t *testing.T) {
 	server, _ := NewAESCrypto(testPSK, testIV)
 	frame, _ := client.Encrypt([]byte("payload"))
 	frame[0] ^= 0xFF
-	_, err := server.open(encryptDirection, frame)
+	_, err := server.open(fromClient, frame)
 	if err == nil {
 		t.Fatal("tampered frame accepted")
 	}
@@ -140,8 +140,8 @@ func TestTamperedFrameRejected(t *testing.T) {
 }
 
 // TestDesyncOnSkippedFrame shows that a lost frame permanently desyncs the
-// chain: after decoding f1, decoding f3 (skipping f2) fails — the root of
-// upstream bug #62 and the reason a desync forces a full reconnect.
+// chain: after decoding f1, decoding f3 (skipping f2) fails, which is why a
+// desync forces a full reconnect.
 func TestDesyncOnSkippedFrame(t *testing.T) {
 	client, _ := NewAESCrypto(testPSK, testIV)
 	server, _ := NewAESCrypto(testPSK, testIV)
@@ -149,10 +149,10 @@ func TestDesyncOnSkippedFrame(t *testing.T) {
 	_, _ = client.Encrypt([]byte("frame-two")) // f2 never delivered
 	f3, _ := client.Encrypt([]byte("frame-three"))
 
-	if _, err := server.open(encryptDirection, f1); err != nil {
+	if _, err := server.open(fromClient, f1); err != nil {
 		t.Fatalf("f1 should decode: %v", err)
 	}
-	if _, err := server.open(encryptDirection, f3); err == nil {
+	if _, err := server.open(fromClient, f3); err == nil {
 		t.Fatal("f3 decoded despite skipped f2 (chain not desynced)")
 	}
 }
@@ -223,7 +223,7 @@ func TestApplianceURL(t *testing.T) {
 		{"192.168.1.50", false, "ws://192.168.1.50:80/homeconnect"},
 		{"myhost", true, "wss://myhost:443/homeconnect"},
 		{"2a0a::1", false, "ws://[2a0a::1]:80/homeconnect"},
-		{"[2a0a::1]", false, "ws://[2a0a::1]:80/homeconnect"}, // no double bracket (#409)
+		{"[2a0a::1]", false, "ws://[2a0a::1]:80/homeconnect"}, // brackets are not doubled
 		{"fe80::1%eth0", false, "ws://[fe80::1%25eth0]:80/homeconnect"},
 	}
 	for _, tc := range cases {

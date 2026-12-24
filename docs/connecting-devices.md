@@ -38,8 +38,7 @@ appliance — they come once from the cloud via the external
 1. Run the downloader and sign in with your Home Connect account.
 2. Choose the target format **openHAB**.
 3. You get a **ZIP** that contains, per registered appliance, three files:
-   `<serial>.json` (keys + metadata), `<serial>_DeviceDescription.xml` and
-   `<serial>_FeatureMapping.xml`.
+   a `.json` (keys + metadata) and two `.xml` (features and their names).
 
 > The bridge never logs in to the cloud. It only reads this ZIP. Keep it
 > private — it contains the appliance keys.
@@ -79,17 +78,14 @@ hc-util dump profiles/0102030405.json
 
 ## Step 3 — Determine the appliance host
 
-Set the `host:` for each device. Order of preference:
+Set the `host:` for each device; an entry without it is refused. It is one of:
 
-1. **mDNS default host** (leave `host: ""` to use it):
+1. **The appliance's mDNS name**, when the host of the bridge resolves it:
    - AES appliances → the `haId` (e.g. `0102030405`).
    - TLS appliances → `<brand>-<type>-<haId>` (e.g. `BOSCH-Dishwasher-0102030405`).
-2. **Manual IP** — if mDNS does not resolve on your network (common), find the
-   appliance's IP (your router's DHCP lease table, or an mDNS browser for
-   `_homeconnect._tcp`) and put it in `host:`, then set `manual_host: true` so a
-   later mDNS lookup won't override it. IPv6 literals are fine (with or without
-   brackets). This manual-IP fallback is the fix for the most common onboarding
-   failure (FK-7).
+2. **Its IP address** otherwise. Find it in your router's DHCP lease table or with
+   an mDNS browser for `_homeconnect._tcp`, and let the router give the appliance
+   the same address always. IPv6 literals are fine (with or without brackets).
 
 ---
 
@@ -121,11 +117,10 @@ fill `name`/`host`):
 devices:
   - name: dishwasher                 # name in Home Assistant
     haid: "0102030405"               # appliance haId: the device segment of every MQTT topic
-    host: 192.168.1.50               # IP or mDNS name; "" = default host from profile
-    manual_host: true                # suppress mDNS host updates when you set a fixed IP
+    host: 192.168.1.50               # IP or mDNS name
     connection_type: AES             # AES | TLS
-    psk64: "<key from <serial>.json>"
-    iv64: "<iv from <serial>.json>"  # AES only
+    psk64: "<key in the .json of the ZIP>"
+    iv64: "<iv in the .json of the ZIP>"  # AES only
     description: ./profiles/dishwasher.json
 ```
 
@@ -245,12 +240,12 @@ automatically (FK-4) and gates writes on the appliance's current write window
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| `connection-test` → cannot connect / 404 loop | wrong/stale host, or appliance asleep | set a manual IP (`host:` + `manual_host: true`); wake the appliance (FK-1/FK-7) |
+| `connection-test` → cannot connect / 404 loop | wrong/stale host, or appliance asleep | set the IP address as `host:`; wake the appliance (FK-1/FK-7) |
 | stays `offline`, others fine | appliance off/standby | normal — it reconnects when it wakes; check power/Wi-Fi (FK-1) |
-| `auth` / handshake fails immediately | wrong `psk64`/`iv64`, or a TLS device on the standard build | re-check keys from `<serial>.json`; for TLS build with `make build-tlspsk` (FK-2/FK-7) |
-| TLS device logs "TLS-PSK requires the 'tlspsk' build" | standard (CGO-free) build | rebuild with `make build-tlspsk` |
+| `auth` / handshake fails immediately | wrong `psk64`/`iv64`, or a TLS device on the standard build | re-check the keys against the `.json` in the ZIP; for TLS build with `make build-tlspsk` (FK-2/FK-7) |
+| TLS device: `bridge.tls_device` in the log, then `homeconnect: TLS-PSK transport requires the 'tlspsk' (cgo) build` | standard (CGO-free) build | rebuild with `make build-tlspsk` |
 | occasional reconnects / `HMAC` log then recovery | crypto chain desync | expected self-healing — the bridge fully reconnects (FK-2) |
-| `/ci/services -> code 403 (Forbidden)` | firmware rejected the client identity in the handshake | fixed in the bridge (#64) — update; if it persists, open an issue with a capture from `homeconnect-appliance-proxy` |
+| `/ci/services -> code 403 (Forbidden)` | firmware rejected the client identity in the handshake | fixed in the bridge (#64) — update; if it persists, open an issue with the debug log of the handshake |
 | `500` during handshake | firmware quirk on bulk fetch | tolerated automatically; values resync on the next NOTIFY (FK-2) |
 | a write is ignored / `541` in logs | feature's write window is currently closed | the bridge retries within the window; trigger writes while the appliance is ready (FK-5) |
 

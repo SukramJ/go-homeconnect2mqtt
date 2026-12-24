@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package haplane is this daemon's go-hamqtt publish runtime: the
 // discovery, state and availability planes expressed as
@@ -29,7 +29,7 @@
 //     the broker may have applied none of it. go-mtec2mqtt shipped a
 //     process-lifetime runtime and its in-process retry published a
 //     device document into a tree still holding every per-entity config
-//     it believed it had retracted (its PR #54, finding F1). A runtime
+//     it believed it had retracted (go-mtec2mqtt#54). A runtime
 //     that never outlives its connection has no per-field question to get
 //     wrong, and covers a field the library adds later on the day it is
 //     added.

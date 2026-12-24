@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package homeconnect
 
@@ -11,7 +11,7 @@ import (
 
 func enumEntry() *profile.Entry {
 	return &profile.Entry{
-		UID: 0x1002, Name: "BSH.Common.Status.OperationState", Kind: profile.KindStatus,
+		UID: 0x0220, Name: "BSH.Common.Status.OperationState", Kind: profile.KindStatus,
 		ProtocolType: profile.ProtocolInteger, Access: "read", Available: true,
 		Enumeration: map[int]string{0: "Inactive", 3: "Run", 5: "Finished"},
 	}
@@ -30,7 +30,7 @@ func TestEntityEnumValue(t *testing.T) {
 
 func TestEntityEnumMissReturnsRaw(t *testing.T) {
 	e := newEntity(enumEntry())
-	e.update(map[string]any{"value": float64(99)}) // not in enum (#56)
+	e.update(map[string]any{"value": float64(99)}) // not in enum
 	if e.Value() != 99 {
 		t.Errorf("enum miss Value = %v, want raw 99", e.Value())
 	}
@@ -56,7 +56,7 @@ func TestEntityUpdateAccessAvailable(t *testing.T) {
 
 func TestEntityUpdateExecutionLowercased(t *testing.T) {
 	e := newEntity(&profile.Entry{UID: 1, Kind: profile.KindProgram, ProtocolType: profile.ProtocolString})
-	e.update(map[string]any{"execution": "SELECTANDSTART"}) // #70
+	e.update(map[string]any{"execution": "SELECTANDSTART"}) // arrives uppercased
 	e.mu.RLock()
 	exec := e.execution
 	e.mu.RUnlock()
@@ -89,7 +89,7 @@ func TestResolveWriteEnum(t *testing.T) {
 }
 
 func TestResolveWriteFloatToInt(t *testing.T) {
-	// Float setting with integer step must be written as an int (#68).
+	// Float setting with integer step must be written as an int (FK-6).
 	e := newEntity(&profile.Entry{UID: 1, ProtocolType: profile.ProtocolFloat, Access: "readwrite", Available: true, HasStep: true, StepSize: 1})
 	v, err := e.resolveWriteValue(4.0)
 	if err != nil {

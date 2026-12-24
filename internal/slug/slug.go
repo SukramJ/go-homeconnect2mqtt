@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package slug holds the one fold that turns an operator-chosen appliance
 // name into a Home Assistant identifier.
@@ -10,8 +10,7 @@
 // under — and the only place that can REJECT a name is
 // internal/profile, which loads the devices file and which
 // internal/hass imports. A copy of the fold in internal/profile would be
-// two spellings of one rule, which is the shape this repository's F9
-// already paid for once.
+// two spellings of one rule, and the two would drift.
 package slug
 
 import "strings"

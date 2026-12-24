@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -113,7 +113,7 @@ func New(pub ConfigWriter, baseTopic, rootTopic, lang string, curated bool, logg
 // entityTopics are the topics a per-entity payload names.
 //
 // The per-entity builders below (PublishDevice, payloadFor, basePayload)
-// publish nothing in production since ADR 0070 step 6; they are the ORACLE
+// publish nothing in production; they are the ORACLE
 // the device document is proved against, and the pins in testdata/ are
 // their output. They render the layout every release before 0.15.0
 // published — layout.LegacyDevice and layout.LegacyBridge — and that is
@@ -128,7 +128,7 @@ type entityTopics struct {
 	availability string
 	// bridge is the daemon's own status topic — the one the Last Will
 	// writes, and the one every payload declares alongside the device
-	// topic (F1).
+	// topic.
 	bridge string
 }
 
@@ -168,9 +168,8 @@ func (d *Discovery) deviceBlockFor(device string, info profile.DeviceInfo) devic
 // on top of the heuristic payload.
 //
 // A device_class override is applied only when the platform the entity landed
-// on declares it (F13). mapping.yaml is generated to mirror the official
-// `home_connect` integration, where thirteen of its features are BINARY
-// sensors; whenever an appliance models one of them as anything but a
+// on declares it. mapping.yaml has the classes of Home Assistant's `home_connect`
+// integration, where thirteen of its features are BINARY sensors; whenever an appliance models one of them as anything but a
 // read-only boolean this bridge classifies it as a `sensor`, and `sensor`
 // declares none of `door`, `plug`, `connectivity`, `light` or
 // `battery_charging`. Home Assistant then discards the entity whole, during
@@ -225,7 +224,7 @@ func (d *Discovery) applyEnrichment(e *homeconnect.Entity, payload map[string]an
 
 // logRefusedDeviceClass names an operator override the target platform cannot
 // carry. Home Assistant says nothing when it drops such an entity, which is
-// the whole reason F13 survived unnoticed in the shipped catalogue; this is
+// the reason such classes stayed unnoticed in the shipped catalogue; this is
 // the one place the daemon knows both halves of the pair.
 func (d *Discovery) logRefusedDeviceClass(feature, platform, dc string) {
 	d.logger.Warn("hass.device_class_refused",
@@ -264,7 +263,7 @@ func (d *Discovery) localizeOptions(payload map[string]any) {
 	// Sort AFTER translating, not before. enumOptions sorts the raw
 	// enumeration member names, which are English, so a German dropdown
 	// used to come out ordered by its English originals: OperationState
-	// read ["Auto", "Aus", "Ein"], i.e. Auto/Off/On (F11). The user sees
+	// read ["Auto", "Aus", "Ein"], i.e. Auto/Off/On. The user sees
 	// only the left column.
 	sortLocalized(loc)
 	payload["options"] = loc
@@ -333,12 +332,12 @@ func (d *Discovery) PublishDevice(ctx context.Context, device string, info profi
 }
 
 // publishProgramControls emits synthetic Start/Stop buttons for appliances that
-// run programs. The appliances expose no start command of their own, so the user
-// stages a program with the selected-program select and then presses Start
-// (which posts the selected program to /ro/activeProgram); Stop aborts it.
+// run programs. The user chooses a program with the selected-program select
+// and then presses Start, which starts it on the path that fits the appliance
+// (docs/05-resilience.md FK-4); Stop aborts it.
 //
 // The payload shares basePayload and sanitizeForPlatform with the
-// feature-derived entities (F6). Three things stay deliberately different,
+// feature-derived entities. Three things stay deliberately different,
 // and none of them is drift:
 //
 //   - payload_press is Home Assistant's own "PRESS", not the "true" a
@@ -383,7 +382,7 @@ func (d *Discovery) publishProgramControls(ctx context.Context, device string, e
 		}
 		// The same five common keys as every feature-derived entity, from
 		// the same function, so a key added to one path cannot be silently
-		// missing from the other (F6).
+		// missing from the other.
 		payload := basePayload(platformButton, device, c.key, name, t, dev)
 		payload["command_topic"] = dt.ControlCommand(c.key)
 		payload["payload_press"] = controlPressPayload
@@ -601,8 +600,8 @@ func (d *Discovery) publishBundle(ctx context.Context, device string, b *discove
 //
 // # What Home Assistant refuses whole, and what it refuses per entity
 //
-// Home Assistant validates a device document as a whole against
-// DEVICE_DISCOVERY_SCHEMA (components/mqtt/discovery.py:304-313): the device
+// Home Assistant (line numbers of 2026.10.0) validates a device document as
+// a whole against DEVICE_DISCOVERY_SCHEMA (components/mqtt/discovery.py:304-313): the device
 // block, the origin, the availability keys, and for each component only its
 // `platform` (one of SUPPORTED_COMPONENTS) and, unless it is a removal, its
 // `unique_id` (components/mqtt/schemas.py:199-227). A failure there drops
@@ -766,17 +765,16 @@ var publishedPlatforms = map[string]bool{
 // second, stronger test that runs there. Both are needed and neither is
 // redundant: this one keeps a foreign integration's configs out of the
 // window's judgement at all, and that one keeps a SIBLING INSTANCE of
-// this same daemon out of it (F8) — two instances with different
+// this same daemon out of it — two instances with different
 // MQTT_TOPIC roots publish identical config topics for an appliance they
 // both call "Geschirrspüler", so no predicate that sees only the topic
 // can tell them apart. The state topic inside the payload can.
 //
 // Four narrowings, each one refusing a class this daemon does not publish:
 //
-//   - The device-document form (<prefix>/device/<node>/config). Step 6 of
-//     the ADR 0070 rollout made this daemon the publisher of exactly that
-//     form, and the line was revisited rather than inherited: it stays,
-//     deliberately. The document is now the SINGLE retained topic holding
+//   - The device-document form (<prefix>/device/<node>/config). This
+//     daemon publishes exactly that form, and still refuses it here. The
+//     document is the SINGLE retained topic holding
 //     every entity of an appliance, so admitting it to a pass whose job is
 //     to delete what nothing claims trades a leak for a fleet-wide
 //     deletion — and the payload half could not narrow it again, because
@@ -841,7 +839,7 @@ func (d *Discovery) ConfigTopicFor(t publisher.ConfigTopic) string {
 // the only half. Two instances with different MQTT_TOPIC roots, the same
 // HASS_BASE_TOPIC and an appliance name in common publish byte-identical
 // config topics, node ids, platforms and `unique_id`s — MQTT_TOPIC appears
-// in none of the four identity strings (F8) — so nothing in the TOPIC can
+// in none of the four identity strings — so nothing in the TOPIC can
 // tell them apart and nothing in the identity plane can either. The only
 // place the two differ is the set of MQTT topics the payload points at,
 // every one of which sits under the publishing instance's own root.
@@ -892,11 +890,11 @@ func (d *Discovery) ConfigTopicFor(t publisher.ConfigTopic) string {
 // The two of every earlier release:
 //
 //   - `<root>/status` — [layout.LegacyBridge], the daemon's own status topic,
-//     carried by every payload since F1 as the first of its two
+//     carried by every payload as the first of its two
 //     availability sources. `homeconnect/kitchen/status` is a different
 //     string from `homeconnect/status`, so no nesting can produce it.
 //   - `<root>/<device>/availability` with `<device>` a SINGLE topic level
-//     — the device availability topic, which is what a pre-F1 payload
+//     — the device availability topic, which is what an old payload
 //     carries in the flat `availability_topic` key instead of the list.
 //     An instance rooted at `<root>/<s>` renders `<root>/<s>/status` and
 //     `<root>/<s>/<device>/availability`; neither can equal
@@ -919,7 +917,7 @@ func (d *Discovery) ConfigTopicFor(t publisher.ConfigTopic) string {
 //     could belong to an instance nested under us, cannot be PROVEN ours,
 //     and ownership that cannot be proven is not claimed. No config this
 //     daemon has ever published is in that position: every one carries
-//     either the availability list (since F1) or the flat availability
+//     either the availability list (since both levels are declared) or the flat availability
 //     topic (before it).
 //   - Being strict leaves a stale entity behind at worst. Being loose
 //     deletes a live instance's fleet — which is what the prefix rule did.
@@ -981,7 +979,7 @@ func singleLevel(s string) bool { return s != "" && !strings.Contains(s, "/") }
 // redundant. `state_topic` covers 667 of this appliance's 687 configs;
 // `command_topic` is what a BUTTON has instead, and buttons are the 20 that
 // used to fall through to the bare namespace prefix; `availability` is the
-// two-source list every config has carried since F1; `availability_topic`
+// two-source list every config has carried since both levels are declared; `availability_topic`
 // is the flat key those payloads had before it, which is exactly the shape
 // of the stale configs a sweep exists to clear.
 type retainedConfig struct {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package homeconnect
 
@@ -202,7 +202,7 @@ func (m *Manager) jittered(d time.Duration) time.Duration {
 }
 
 // logOffline rate-limits the recurring offline log so a permanently-off
-// appliance does not spam (FK-1, #41).
+// appliance does not spam (docs/05-resilience.md FK-1).
 func (m *Manager) logOffline(err error) {
 	m.logMu.Lock()
 	defer m.logMu.Unlock()

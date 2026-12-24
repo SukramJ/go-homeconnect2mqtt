@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -61,7 +61,7 @@ func TestProgramPayloadNone(t *testing.T) {
 	}{
 		{0, payloadNone},      // idle
 		{0x9999, payloadNone}, // a uid the profile does not name
-		{0x1015, "Eco50"},     // the one known program: its token, not the label "Eco 50 °C"
+		{0x0620, "Eco50"},     // the one known program: its token, not the label "Eco 50 °C"
 	}
 	for _, c := range cases {
 		dev.app.ApplyValues([]map[string]any{{"uid": active.UID(), "value": c.value}})

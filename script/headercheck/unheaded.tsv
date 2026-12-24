@@ -1,0 +1,17 @@
+# path	work	reason
+docs/04-device-mapping.md	homeconnect_local_hass	a page has no head; it names the project in a sentence
+internal/hass/testdata/*.json	Home Assistant Core	recorded discovery payloads with names of mapping.yaml; JSON has no comments
+internal/bridge/testdata/*.json	-	recorded topics; JSON has no comments
+internal/web/i18n/*.json	-	labels of the web UI; JSON has no comments
+licenses/	-	licence texts of others, verbatim
+*.md	-	a page has no head
+.gitattributes	-	a list of patterns
+AUTHORS	-	the list the heads name
+LICENSE	-	the licence text
+go.mod	-	written by the go command
+go.sum	-	written by the go command
+script/headercheck/*.tsv	-	a list a check reads
+.gitignore	-	a list of patterns
+.dockerignore	-	a list of patterns
+.claude/	-	configuration of a tool
+*.png	-	an image, made for this project

@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
+#
 # go-homeconnect2mqtt — developer Makefile
 #
-# Tabs are required by GNU make. The whitespace rules below pin sane
-# shell behaviour so a failing recipe step actually aborts the target
+# Tabs are required by GNU make. The shell settings below pin sane
+# behaviour so a failing recipe step actually aborts the target
 # instead of silently moving on.
 
 SHELL := /usr/bin/env bash
@@ -40,7 +42,7 @@ DOCKER_TAG   ?= $(VERSION)
 DIST_DIR         := dist
 RELEASE_TARGETS  ?= linux/amd64 linux/arm64 darwin/arm64
 RELEASE_VERSION  ?= $(shell awk -F'"' '/^[[:space:]]*Version = /{print $$2; exit}' internal/version/version.go)
-RELEASE_PAYLOAD  := config-template.yaml devices-template.yaml mapping.yaml README.md LICENSE changelog.md
+RELEASE_PAYLOAD  := config-template.yaml devices-template.yaml mapping.yaml README.md LICENSE NOTICE.md licenses changelog.md
 
 .PHONY: help
 help: ## show this help
@@ -159,7 +161,7 @@ addon-changelog-check: ## fail when addon/CHANGELOG.md drifts from changelog.md
 	fi
 
 .PHONY: check
-check: vet fmt-check lint addon-changelog-check test ## the pre-commit / pre-push gate
+check: vet fmt-check lint addon-changelog-check test ## the local gate (run it before you push)
 
 .PHONY: run
 run: build-daemon ## run the daemon
@@ -198,7 +200,7 @@ release: version-check ## stage cross-compiled release archives into dist/ (no u
 	    -o "$$stage/homeconnect2mqtt" ./cmd/homeconnect2mqtt; \
 	  GOOS=$$goos GOARCH=$$goarch $(GO) build -trimpath -ldflags="$$ldflags" \
 	    -o "$$stage/hc-util" ./cmd/hc-util; \
-	  cp $(RELEASE_PAYLOAD) "$$stage/"; \
+	  cp -R $(RELEASE_PAYLOAD) "$$stage/"; \
 	  ( cd $(DIST_DIR) && tar -czf "$$(basename $$stage).tar.gz" "$$(basename $$stage)" ); \
 	  rm -rf "$$stage"; \
 	done

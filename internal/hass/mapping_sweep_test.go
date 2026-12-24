@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -171,7 +171,8 @@ func sweepEntities(features []*profile.Entry, s sweepShape) []*homeconnect.Entit
 // entity: Home Assistant validates a device document as a whole only for its
 // device, origin, availability and each component's platform and unique_id
 // (components/mqtt/schemas.py:199-227, discovery.py:304-313); everything
-// else is validated per component (mqtt/entity.py:324-347).
+// else is validated per component (mqtt/entity.py:324-347). The line numbers
+// in this file are those of 2026.10.0.
 //
 //   - an entity_category outside {config, diagnostic}
 //     (helpers/entity.py:212), or `config` on a sensor or binary_sensor,

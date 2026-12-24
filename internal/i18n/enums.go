@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package i18n localizes Home Connect enum member values for Home Assistant
 // dropdowns. Because an MQTT-discovery entity cannot use HA's native enum
 // translations (those ship with a native integration), the localized label is
-// baked into the discovery `options`, the published state, and the reverse
-// command mapping — the same approach as the sister projects.
+// baked into the discovery `options` and templates and into the reverse
+// command mapping. The published state stays the member name.
 //
-// The German catalogue (catalog_gen.go) is generated from the official Home
-// Connect integration strings and covers all appliance domains. Lookups are
+// The German catalogue is catalog_gen.go. Lookups are
 // normalized (lower-cased, non-alphanumerics stripped) so a member name matches
 // regardless of its casing/separators; an uncatalogued value falls back to the
 // original (English) name, keeping options and state consistent.

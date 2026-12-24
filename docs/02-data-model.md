@@ -1,277 +1,195 @@
-# Home Connect — Data Model (DeviceDescription, FeatureMapping, Entities)
+# The data model of an appliance
 
-> Standalone description of how the object model is built from the two profile XML
-> files and which value/type semantics apply. Reconstructed from
-> `description_parser.py`, `entities.py`, `appliance.py`, `const.py`, `helpers.py`
-> and the test fixtures `DeviceDescription_short.xml` / `FeatureMapping_short.xml`.
-
----
-
-## 1. Overview
-
-Two XML files describe each appliance statically (they come from the profile archive):
-
-- **`<serial>_DeviceDescription.xml`** — structure, data types, access, min/max, enum IDs.
-- **`<serial>_FeatureMapping.xml`** — clear names (e.g. `BSH.Common.Setting.PowerState`),
-  error texts and enum value names.
-
-Both are linked via **UID** (hex). Parsing produces a `DeviceDescription`
-object, from which the `HomeAppliance` creates typed **Entities**. Live values arrive
-at runtime via `NOTIFY /ro/values` (see `01-protocol.md`).
+How `internal/profile` and `internal/homeconnect` turn the profile of an
+appliance into features with a type and a value. The sources of the facts are
+those of [`01-protocol.md`](01-protocol.md), and the profiles of the
+appliances this project ran against. The example in
+[`07-reference-sources.md`](07-reference-sources.md) has one element of each
+kind.
 
 ---
 
-## 2. DeviceDescription.xml — Structure
+## 1. Two files, one number
 
-Root element `<device>` with:
-- `<description>` — appliance metadata (`type`, `brand`, `model`, `version`, `revision`, `pairableDeviceTypes`).
-- Nested `*List` containers that are resolved recursively:
-  - `<statusList>` → `<status>` (read-only states)
-  - `<settingList>` → `<setting>` (readable/writable settings)
-  - `<eventList>` → `<event>` (events/messages)
-  - `<commandList>` → `<command>` (actions)
-  - `<optionList>` → `<option>` (program options)
-  - `<programGroup>` → `<program>` (programs, with embedded `<option refUID=..>`)
-- Single elements: `<activeProgram>`, `<selectedProgram>`, `<protectionPort>`.
-- `<enumerationTypeList>` → `<enumerationType enid=..>` → `<enumeration value=..>` (+ `subsetOf`).
+A profile describes an appliance in two XML files:
 
-### Example (abridged, from fixture)
+- **DeviceDescription** has the structure: which features exist, of which kind
+  and type, and what may be done with them;
+- **FeatureMapping** has the names: of the features, of the members of
+  enumerations and of errors.
 
-```xml
-<device>
-  <description><type>HomeAppliance</type><brand>Fake_Brand</brand><model>Fake_Model</model>
-               <version>2</version><revision>0</revision></description>
-  <statusList access="read" available="true" uid="0001">
-    <status access="read" available="true" refCID="01" refDID="00" uid="1001" />
-    <statusList access="read" available="true" uid="0002">
-      <status access="read" available="true" enumerationType="3002" refCID="03" refDID="00" uid="1002" />
-    </statusList>
-  </statusList>
-  <settingList access="readWrite" available="true" uid="0003">
-    <setting access="readWrite" available="true" refCID="01" uid="1005"
-             max="10" min="0" stepSize="1" initValue="1" default="0" refDID="00"
-             passwordProtected="false" notifyOnChange="false" />
-  </settingList>
-  <commandList access="writeOnly" available="true" uid="0007">
-    <command access="writeOnly" available="true" refCID="01" refDID="00" uid="100D" />
-  </commandList>
-  <programGroup available="true" uid="000B">
-    <program available="true" execution="selectOnly" uid="1015">
-      <option access="readWrite" available="true" liveUpdate="false" default="true" refUID="1011" />
-    </program>
-  </programGroup>
-  <activeProgram access="readWrite" validate="true" uid="1019" />
-  <selectedProgram access="readWrite" fullOptionSet="false" uid="101A" />
-  <enumerationTypeList>
-    <enumerationType enid="3001"><enumeration value="0"/><enumeration value="1"/><enumeration value="2"/></enumerationType>
-    <enumerationType enid="3003" subsetOf="3001"><enumeration value="1"/></enumerationType>
-  </enumerationTypeList>
-</device>
-```
-
-### Attribute semantics per element
-
-| Attribute | Processing |
-|---|---|
-| `uid` | **hex → int**. Primary key; links to FeatureMapping (→ `name`). |
-| `refCID` | **hex → int** → determines `contentType` + `protocolType` (tables §4). Data-type source! |
-| `refDID` | hex → int (device/domain ID, rarely relevant). |
-| `enumerationType` | hex → int (= `enid`); resolves the enum value map from FeatureMapping. |
-| `access` | **lowercase** → `read`/`readwrite`/`writeonly`/`readstatic`/`none`. |
-| `execution` | **lowercase** → `selectonly`/`startonly`/`selectandstart`/`none`. |
-| `available`, `notifyOnChange`, `passwordProtected`, `liveUpdate`, `fullOptionSet`, `validate` | bool (`"true"`/`"false"`/number). |
-| `min`, `max`, `stepSize` | → float. |
-| `initValue`, `default` | raw value (string) → later cast via protocolType. |
-| `option` (in `program`) | list: `{access(lower), available, liveUpdate, refUID(hex), default}`. |
-
-**Parser robustness (mandatory in Go):**
-- `force_list` for `option/status/setting/event/command/program/...` — a single element
-  must be treated like a 1-element list (XML has no fixed 1-vs-n form).
-- Per section try/except → on error skip the section, do **not** discard the whole appliance.
-- Skip the unknown instead of crashing (models vary widely).
+What joins them is the `uid`, a hexadecimal number. The appliance itself uses
+only the `uid` (as a decimal number) in its messages, so without the profile a
+value has neither a name nor a type.
 
 ---
 
-## 3. FeatureMapping.xml — Structure
+## 2. DeviceDescription
 
-```xml
-<featureMappingFile>
-  <featureDescription>
-    <feature refUID="1001">Status.1</feature>            <!-- real: BSH.Common.Status.... -->
-    <feature refUID="1005">Setting.1</feature>
-    <feature refUID="1019">ActiveProgram</feature>
-  </featureDescription>
-  <errorDescription>
-    <error refEID="2001">Error.1</error>
-  </errorDescription>
-  <enumDescriptionList>
-    <enumDescription refENID="3001" enumKey="EventState">
-      <enumMember refValue="0">Off</enumMember>
-      <enumMember refValue="1">Present</enumMember>
-      <enumMember refValue="2">Confirmed</enumMember>
-    </enumDescription>
-  </enumDescriptionList>
-</featureMappingFile>
-```
+The root `<device>` has a `<description>` with brand, type, model, version and
+revision, and then the features. The element of a feature says its kind:
 
-Yields three maps (keys hex-decoded, except `refValue` = decimal):
-- `feature`: `refUID(hex) → name`
-- `error`: `refEID(hex) → name`
-- `enumeration`: `refENID(hex) → { refValue(dec) → name }`
-
-`force_list` for `feature/error/enumDescription/enumMember`.
-
----
-
-## 4. Type tables (`refCID` → type)
-
-`refCID` (hex→int) determines two things: the fine-grained **contentType** (display/unit) and
-the coarse **protocolType** (wire cast). Excerpt of the most important codes; full tables
-below.
-
-### 4.1 protocolType (wire cast — controls value conversion)
-
-5 values: **Boolean, Integer, Float, String, Object**.
-
-```
-1→Boolean  2→Integer  3→Integer  4→Float  5→String  6→String  7→Float  8→Float
-10→String  16→Integer 17→Float   18→Integer 19→Integer 20→Integer 21→Integer
-22→String  23→String  24→Integer 25..27→Object 30→String 31→Integer 32→Integer
-33→Float 34→Float 35→Float 36→Float 37→Integer 38→Integer 39→Float 40→Object
-41→Float 42→Object 43..46→Float 47→Integer 48→String 49→Object 50→String
-51..57→Float 58→Integer 59→Integer 61→String 62..63→Object 64→Float 65→Float
-129..194 → Object   (all *List/complex types)
-```
-
-### 4.2 contentType (fine-grained type — for unit/device_class)
-
-```
-1 boolean        2 integer       3 enumeration   4 float          5 string
-6 dateTime       7 temperatureCelsius  8 temperatureFahrenheit   10 hexBinary
-16 timeSpan      17 percent      18 dbm          19 weight        20 liquidVolume
-21 uidValue      22 date         23 time         24 waterHardness 25 point2D
-26 pose2D        27 line2D       30 rgb          31 rpm           32 flowRate
-33 length        34 area         35 power        36 energy        37 bigInteger
-38 identifier    39 speed        40 programInstruction  41 weightPound  42 localeString
-43 teaspoon ... 46 piece         47 byteLength   48 uuid          49 timezone
-50 csv  51 leaf 52 bunch ... 59 portion  61 utcDateTime  62 programRunSummary
-63 programSessionSummary  64 liquidVolumeThroughput  65 weightOunces
-129..194 = respective *List variants (e.g. 131 enumerationList, 156 path, 157 polygon)
-```
-
-> **Note:** `contentType == 3` (enumeration) ⇒ protocolType Integer, but the element carries
-> an `enumerationType` → raw integer is resolved to a name via the enum map.
-
----
-
-## 5. Parsing pipeline (pseudocode for Go)
-
-```
-1. featureMap = parse FeatureMapping.xml  (feature, error, enumeration)
-2. addEnumSubsets: for each <enumerationType subsetOf=X>:
-     subset[value] = featureMap.enumeration[X][value]  for the listed <enumeration value=..>
-     featureMap.enumeration[enid] = subset
-3. parse DeviceDescription.xml recursively:
-     for each status/setting/event/command/option/program/activeProgram/selectedProgram:
-       element.uid          = hex(@uid)
-       element.name         = featureMap.feature[uid]          # link!
-       element.refCID       = hex(@refCID)
-       element.contentType  = CONTENT_TYPES[refCID]
-       element.protocolType = PROTOCOL_TYPES[refCID]
-       if @enumerationType: element.enumeration = featureMap.enumeration[hex(@enumerationType)]
-       element.access/execution = lower(@..)
-       element.{min,max,stepSize} = float(@..)
-       carry over remaining attributes raw
-4. HomeAppliance.createEntities(description) → typed entities (see §6)
-```
-
----
-
-## 6. Entity model & value semantics (`entities.py`)
-
-The parsed descriptions produce entities, indexed by `uid` **and** by `name`.
-
-### 6.1 Entity types
-
-| Type | Source | Mixins | Particularity |
-|---|---|---|---|
-| `Status` | status | Access, Available, MinMax | read |
-| `Setting` | setting | Access, Available, MinMax | readable/writable |
-| `Event` | event | — | `acknowledge()`/`reject()` via Commands |
-| `Command` | command | Access, Available, MinMax | `execute(value)` |
-| `Option` | option | Access, Available, MinMax | program options |
-| `Program` | program | Available | `select()` / `start()`, holds Options |
-| `ActiveProgram` | activeProgram | Access, Available (=True) | `value` = UID of the running program |
-| `SelectedProgram` | selectedProgram | Access, Available (=True) | `value` = UID of the selected program |
-| `ProtectionPort` | protectionPort | Access, Available (=False) | |
-
-### 6.2 Value fields
-
-- `value_raw` — internal raw value (cast via protocolType).
-- `value` — if enum: `enumeration.get(value_raw)` (name); otherwise `value_raw`.
-- `value_shadow` — set optimistically after a successful write; basis for
-  `active_program`/`selected_program` (0/None = no program).
-- Enum maps: `enumeration` = `{int → name}`, `rev_enumeration` = `{name → int}`.
-
-### 6.3 update() (incoming NOTIFY/RESPONSE)
-
-```
-if "value" in item:    value_raw = cast(protocolType, item.value); value_shadow = value_raw
-if "access" in item:   access    = lower(item.access)        # AccessMixin
-if "available" in item: available = bool(item.available)     # AvailableMixin
-if "min"/"max"/"stepSize" in item: float(...)                # MinMaxMixin
-if "execution" in item: execution = lower(item.execution)    # Program  ← Bug #70: lower() mandatory!
--> fire callbacks
-```
-
-### 6.4 set_value / set_value_raw (outgoing)
-
-```
-set_value(x):
-  if enum: x must be in rev_enumeration → set_value_raw(rev_enumeration[x])
-  otherwise: set_value_raw(x)
-set_value_raw(v):
-  AccessMixin:   access ∈ {readwrite, writeonly}  otherwise AccessError
-  AvailableMixin: available == true               otherwise AccessError
-  POST /ro/values [{uid, value: cast(protocolType, v)}]
-  on RESPONSE without code: value_shadow = cast(v)
-```
-
-### 6.5 Type cast functions (`helpers.TYPE_MAPPING`)
-
-```
-Boolean → convert_bool   ("true"/"false" case-insensitive; numbers → bool)
-Integer → int
-Float   → float
-String  → str
-Object  → json.loads  (with workaround: on error replace ']"' → ']', parse again)
-None    → identity
-```
-
----
-
-## 7. Known data-model pitfalls (handle defensively)
-
-| # | Pitfall | Go rule |
+| Element | Container, which may contain itself | Kind |
 |---|---|---|
-| #70 | `execution` arrives live in uppercase (`SELECTANDSTART`) | parse **all** string enums (access, execution, handling, level) case-insensitively — in the parser **and** in the live update |
-| #68 | Float setting (stepSize=1) rejects `4.0`, wants `4` | for protocolType Float + integer value (esp. stepSize==1, temperature*/percent) write **Integer** on the wire |
-| #56 | Appliance sends raw value outside the enum | `value`: `enumeration.get(raw)`, on miss return the **raw value** (no crash) |
-| #66 | active/selectedProgram reports a UID not present in the description | defensive UID lookup → None instead of KeyError |
-| — | Update for unknown UID | ignore + debug log |
-| — | sID/msgID/version as string | cast with int |
-| — | Object field with malformed JSON | `]"`→`]` workaround |
-| #53 | Namespaces vary (`Dishcare.Dishwasher.*`, not only `BSH.Common.*`) | support arbitrary feature names, no hard-coding to `BSH.Common` |
+| `status` | `statusList` | a state the appliance reports |
+| `setting` | `settingList` | a setting that lasts |
+| `option` | `optionList` | an option of a program |
+| `program` | `programGroup` | a program, with the options it takes |
+| `event` | `eventList` | something that happened, such as a finished program |
+| `command` | `commandList` | an action |
+| `selectedProgram`, `activeProgram` | none, once each | the chosen and the running program |
+| `protectionPort` | none, once | no entity in Home Assistant; a value it reports goes to its status topic |
+
+`enumerationTypeList` declares the enumerations with the numbers of their
+members. One with `subsetOf` is a selection from another one.
+
+What the parser reads from the attributes:
+
+- **Numbers in hexadecimal:** `uid`, `refUID` (an option of a program points
+  with it to the option itself), `refCID` (the type, §4), `refDID` (how the
+  appliance stores the value; kept, not used), `enumerationType` and `enid`.
+- **Words, in any case, kept in lower case:** `access` (`read`, `readwrite`,
+  `writeonly`, `readstatic`, `none`), `execution` of a program (`selectonly`,
+  `startonly`, `selectandstart`, `none`), `level` and `handling` of an event.
+- **Flags:** `available`, true when it is missing; `liveUpdate` and `default`
+  of a program's option, false when missing.
+- **Decimal numbers:** `min`, `max`, `stepSize`; each is known or not.
+- **Text:** `initValue` and `default` of a feature; kept, not used.
+
+An element with an unusable `uid` is skipped with a log line, and the rest of
+the appliance is parsed. Descriptions differ from model to model, and one odd
+element must not cost the others.
 
 ---
 
-## 8. Namespace conventions of feature names
+## 3. FeatureMapping
 
-Feature names follow dot notation and roughly split into:
-- `BSH.Common.{Status|Setting|Option|Event|Command|Root}.*` — cross-appliance
-- `Dishcare.Dishwasher.{Status|Setting|Option|Event}.*` — dishwasher
-- `Cooking.{Oven|Hob|Hood|Common}.{Status|Setting|Option|Event|Command}.*` — hob/oven/hood
-- `LaundryCare.{Common|Washer|Dryer}.{Status|Setting|Option|Event}.*` — laundry care
-- `Refrigeration.*`, `ConsumerProducts.*` (coffee) etc.
+Three lists, each read into a map: features by `refUID`, errors by `refEID`,
+and the members of the enumeration `refENID` by `refValue`. The identifiers
+are hexadecimal, the value of a member is decimal. An entry whose number cannot
+be read is left out.
 
-These names map naturally onto MQTT topics — see `04-device-mapping.md`.
+---
+
+## 4. Types
+
+The `refCID` says two things about a value. `internal/profile/types.go` has
+both in one table, `refTypes`.
+
+### 4.1 How the value is written: `ProtocolType`
+
+| `ProtocolType` | On the wire | `refCID` |
+|---|---|---|
+| `Boolean` | `true`, `false` | 1 |
+| `Integer` | a number without a fraction | 2, 3, 16, 18–21, 24, 31, 32, 37, 38, 47, 58, 59 |
+| `Float` | a number | 4, 7, 8, 17, 33–36, 39, 41, 43–46, 51–57, 64, 65 |
+| `String` | text | 5, 6, 10, 22, 23, 30, 48, 50, 61, and every number not named here |
+| `Object` | JSON | 25–27, 40, 42, 49, 62, 63, and all lists: 129–194 |
+
+### 4.2 What the value means: `ContentType`
+
+Discovery derives a unit and a device class from nine of them:
+
+| Meaning | `refCID` | In Home Assistant |
+|---|---|---|
+| temperature | 7, 8 | `temperature`, °C and °F |
+| time span | 16 | `duration`, s |
+| power, energy | 35, 36 | `power`, W; `energy`, Wh |
+| weight | 19 | `weight`, g |
+| signal strength | 18 | `signal_strength`, dBm |
+| share, speed of rotation | 17, 31 | only a unit: %, rpm |
+
+The device API ([`08-web-api.md`](08-web-api.md)) reports the meaning of every
+feature by a word, `content_type`. `refTypes` has the words, grouped by what
+they mean; a number without a word gives an empty text.
+
+An enumeration (`refCID` 3) is an integer whose names are in the enumeration
+the feature points to.
+
+---
+
+## 5. From the files to the features
+
+`ParseDescription` works in this order, because each step needs the one
+before:
+
+1. read the names of the FeatureMapping;
+2. add the enumerations declared as a subset, with the names of the one they
+   are taken from;
+3. walk the lists of the DeviceDescription and make an `Entry` of each
+   element: its kind, its name by the `uid`, its two types by the `refCID`,
+   its enumeration;
+4. give the chosen and the running program an enumeration of all programs, so
+   that their value, a `uid`, has a name.
+
+`hc-util parse` stores the result as JSON, and the daemon loads that.
+
+---
+
+## 6. A feature at run time
+
+`Entity` is an `Entry` with the state the appliance reports. `Appliance` finds
+it by `uid` for a message and by name for a topic.
+
+### 6.1 State
+
+An entity has the last reported value, the value of the last write the
+appliance accepted, and its own copy of `access`, `available`, the limits and
+`execution`, because all of these change while the appliance runs.
+
+### 6.2 What is shown
+
+`Value` is the name of the member for an enumeration. A number the enumeration
+does not have is shown as the number. Any other value is shown as it is.
+
+### 6.3 An update
+
+`update` applies the parts an update has (`01-protocol.md` §7) and leaves the
+rest. The words among them are put in lower case, as the parser does.
+
+### 6.4 A write
+
+A write needs an `access` of `readwrite` or `writeonly`, and `available`.
+`resolveWriteValue` then makes the value for the wire: the number of a named
+member, or the number itself when a number was given; a value cast to the type
+for everything else. A `Float` whose step is 1 is written without a fraction
+when it has none, since an appliance was reported that refuses `4.0` and takes
+`4`.
+
+### 6.5 Casting
+
+| Type | From the wire |
+|---|---|
+| `Boolean` | `true` and `false`, also as text; a number other than zero is true |
+| `Integer`, `Float` | a number, also as text, and a flag as 1 or 0; what is no number stays as it is |
+| `String` | the text, or the value written as text |
+| `Object` | as it came |
+
+---
+
+## 7. Deviations to expect
+
+Reports of appliances that differ from their description, and what the code
+does:
+
+| Seen | Handled by |
+|---|---|
+| a word in capitals (`SELECTANDSTART`) | lower case in the parser and in updates |
+| a number without a member in the enumeration | shown as the number |
+| an update for a `uid` that is not in the profile | ignored, with a debug line |
+| the running program is one the profile does not have | shown as its `uid`; discovery publishes no value for it |
+| features outside `BSH.Common` | no name is required or assumed; every feature is published |
+
+The decoder of messages also accepts `sID`, `msgID` and `version` as text
+(`01-protocol.md` §5).
+
+---
+
+## 8. Names
+
+A name is a path with dots: a domain (`BSH.Common` for what all appliances
+share, `Dishcare.Dishwasher`, `Cooking.Hob`, `LaundryCare.Washer`,
+`Refrigeration` and others), a kind (`Status`, `Setting`, `Option`, `Event`,
+`Command`, `Program`, `Root`), and the rest, which may have parts of its own.
+The topic of a feature is this path with slashes
+([`04-device-mapping.md`](04-device-mapping.md) §6.1).

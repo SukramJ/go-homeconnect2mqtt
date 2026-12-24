@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -24,8 +24,8 @@ func shortSweepWindow(t *testing.T) {
 // TestTheMigrationSweepClearsExactlyTheOldLayoutItOwns drives the sweep
 // against a broker holding this instance's pre-0.15.0 tree AND everything
 // a careless rule would have taken with it: a sibling instance under
-// another root, a sibling NESTED under ours (the shape ADR 0070's review of
-// this bridge measured a prefix rule deleting 510 live components of), an
+// another root, a sibling NESTED under ours (where a
+// prefix rule was measured deleting 510 live components), an
 // appliance this instance is not configured with, a feature path this
 // appliance does not have, a retained command somebody left, and this
 // instance's own new tree.

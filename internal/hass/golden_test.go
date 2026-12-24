@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -29,9 +29,8 @@ import (
 // The golden files in testdata/ pin every byte this daemon publishes to
 // Home Assistant's discovery tree, produced by the real builder
 // (Discovery.PublishDevice) over the real shipped mapping.yaml with the
-// real shipped defaults. They exist so the ADR 0070 phase 7 migration
-// (notes/adr0070-phase7-measurement.md) can be carried out as a sequence
-// of steps whose effect on an installed base is *visible*.
+// real shipped defaults. They exist so the effect of a change on an
+// installed base is *visible*.
 //
 // Regenerate with:
 //
@@ -67,27 +66,28 @@ import (
 //
 // Several rows below pin DEFECTS, deliberately, so the later step that
 // fixes them produces a diff a reviewer can see. Do not "fix" the golden
-// file instead of the code. See the measurement document for F1-F12:
+// file instead of the code. Defects that were
+// fixed are listed with the test that holds the fix:
 //
-//   - F1 — FIXED. Every payload now declares both availability levels
+//   - Availability. Every payload declares both availability levels
 //     (bridge then device) under mode "all", and the bridge entry is the
 //     topic the Last Will writes. Asserted by
 //     TestEveryPayloadDeclaresBothAvailabilityLevels and
 //     TestBridgeAvailabilityTopicIsTheOneTheWillWrites.
-//   - F2 — the config topic's node id is sanitize(device) while every
+//   - Node id. The config topic's node id is sanitize(device) while every
 //     state and command topic uses the RAW device name. Pinned by
 //     TestGoldenPinsTheSanitizedNodeIDAsymmetry.
-//   - F5 — FIXED. A writable selected-program element whose appliance
+//   - Program choice. A writable selected-program element whose appliance
 //     exposes no programs used to produce a select with an EMPTY options
 //     list — a visible, writable dropdown that can never be set. It is now
 //     a read-only sensor, as the non-writable branch has always been.
 //     Asserted by TestNoSelectIsPublishedWithoutOptions and
 //     TestSelectedProgramWithNoProgramsFallsBackToASensor.
-//   - F11 — FIXED. Localised options are sorted in the display language,
+//   - Option order. Localised options are sorted in the display language,
 //     not in the English their raw enumeration names happen to be in.
 //     Asserted by TestOptionsAreSortedInTheDisplayLanguage and
 //     TestGermanOptionsAreNotInEnglishOrder.
-//   - F6 — the two synthetic program buttons carry neither
+//   - Program buttons. The two synthetic program buttons carry neither
 //     entity_category nor enabled_by_default, so they are enabled and
 //     prominent while every other command button is disabled+config.
 //     Pinned by TestGoldenPinsTheProgramButtonInconsistency.
@@ -122,7 +122,7 @@ func goldenInstance() layout.Instance {
 // Two device names, chosen once and never changed. "Dishwasher" is the
 // plain case; "Geschirrspüler" is the case an operator in this project's
 // default language (LANGUAGE: de) actually types, and it is the one that
-// exposes F2 — sanitize() rewrites it for the config topic's node id but
+// shows the difference — sanitize() rewrites it for the config topic's node id but
 // not for the state topic it points at.
 const (
 	goldenDeviceEN = "Dishwasher"
@@ -130,8 +130,8 @@ const (
 )
 
 // recorder is the publish sink. It is not a stub of the builder: the
-// builder is Discovery.PublishDevice, which runs unmodified, and since
-// ADR 0070 phase 7 step 5 it publishes through a real publisher.Runtime.
+// builder is Discovery.PublishDevice, which runs unmodified, and
+// it publishes through a real publisher.Runtime.
 // This sits one layer further down than it used to — at the TRANSPORT,
 // where the QoS byte and the retain flag actually cross — so the two
 // arguments no other test in this repository has ever looked at are now
@@ -500,7 +500,7 @@ func TestGoldenPinsTheTopicForm(t *testing.T) {
 	t.Logf("pinned %d five-segment config topics", n)
 }
 
-// TestGoldenPinsTheBridgeAvailabilityGap is F1. Every entity declares
+// TestEveryPayloadDeclaresBothAvailabilityLevels: every entity declares
 // exactly one availability source, the DEVICE topic
 // <root>/<device>/availability, which only the daemon itself writes. The
 // daemon's Last Will is on a different topic — <root>/status — which no
@@ -538,12 +538,12 @@ func TestEveryPayloadDeclaresBothAvailabilityLevels(t *testing.T) {
 			if n == 0 {
 				t.Fatal("no entities published")
 			}
-			t.Logf("F1: %d entities, every one declaring both levels under mode all", n)
+			t.Logf("%d entities, every one declaring both levels under mode all", n)
 		})
 	}
 }
 
-// TestBridgeAvailabilityTopicIsTheOneTheWillWrites is F1's other half:
+// TestBridgeAvailabilityTopicIsTheOneTheWillWrites is the other half:
 // the topic every component of the device document declares first is the
 // one the daemon's own Last Will, birth and shutdown publishes write —
 // `<name>/connected` since 0.15.0 — read through the template that makes
@@ -605,7 +605,7 @@ func canonicalString(t *testing.T, v any) string {
 	return string(canonical(t, v))
 }
 
-// TestGoldenPinsTheSanitizedNodeIDAsymmetry is F2: the config topic's
+// TestGoldenPinsTheSanitizedNodeIDAsymmetry: the config topic's
 // node id is sanitize(device) while every state, command and availability
 // topic in the same payload uses the RAW device name. For an ASCII
 // lowercase name the two coincide and nothing shows; for the name a
@@ -631,10 +631,10 @@ func TestGoldenPinsTheSanitizedNodeIDAsymmetry(t *testing.T) {
 	if !sawState {
 		t.Fatal("no state topics in the pin")
 	}
-	t.Logf("F2: node id %q vs topic segment %q across %d entities", "geschirrspuler", goldenDeviceDE, len(rows))
+	t.Logf("node id %q vs topic segment %q across %d entities", "geschirrspuler", goldenDeviceDE, len(rows))
 }
 
-// TestGoldenPinsTheEmptyOptionsSelect is F5. classify() routes a writable
+// TestNoSelectIsPublishedWithoutOptions: classify() routes a writable
 // selected-program element to `select` on its kind alone, without asking
 // whether it has any programs to offer. An appliance whose programGroup
 // the parser could not fold in therefore gets a dropdown with an empty
@@ -658,7 +658,7 @@ func TestNoSelectIsPublishedWithoutOptions(t *testing.T) {
 				}
 				if len(opts) == 0 {
 					t.Errorf("%s is a select with an empty options list: a visible, "+
-						"writable dropdown with nothing in it, which can never be set (F5)", r.Topic)
+						"writable dropdown with nothing in it, which can never be set", r.Topic)
 				}
 			}
 			if selects == 0 {
@@ -668,7 +668,7 @@ func TestNoSelectIsPublishedWithoutOptions(t *testing.T) {
 	}
 }
 
-// TestSelectedProgramWithNoProgramsFallsBackToASensor is F5's other side:
+// TestSelectedProgramWithNoProgramsFallsBackToASensor is the other side:
 // the entity does not disappear, it changes platform. A read-only sensor
 // still shows the current selection, which is what the read-only
 // selected-program branch has always produced.
@@ -685,14 +685,14 @@ func TestSelectedProgramWithNoProgramsFallsBackToASensor(t *testing.T) {
 	}
 }
 
-// TestGoldenPinsTheProgramButtonInconsistency is F6. Every command
+// TestGoldenPinsTheProgramButtonInconsistency: every command
 // feature becomes a button that is entity_category=config and
 // enabled_by_default=false. The two SYNTHETIC program buttons, built by a
 // separate code path (publishProgramControls), carry neither — so they
 // are enabled and prominent, and they also carry a different
 // payload_press than every other button.
 //
-// After F6 the three differences named below are the ONLY ones, and each
+// The three differences named below are the ONLY ones, and each
 // is argued in publishProgramControls' doc comment. The common shape is
 // asserted separately by TestBothButtonPathsShareTheCommonPayloadShape.
 func TestGoldenPinsTheProgramButtonInconsistency(t *testing.T) {
@@ -710,10 +710,10 @@ func TestGoldenPinsTheProgramButtonInconsistency(t *testing.T) {
 				t.Errorf("%s: payload_press = %v, want \"PRESS\"", r.Topic, press)
 			}
 			if _, has := r.Payload["entity_category"]; has {
-				t.Errorf("%s now declares entity_category — F6 is fixed; update this test and the goldens together", r.Topic)
+				t.Errorf("%s now declares entity_category; update this test and the goldens together", r.Topic)
 			}
 			if _, has := r.Payload["enabled_by_default"]; has {
-				t.Errorf("%s now declares enabled_by_default — F6 is fixed; update this test and the goldens together", r.Topic)
+				t.Errorf("%s now declares enabled_by_default; update this test and the goldens together", r.Topic)
 			}
 			continue
 		}
@@ -725,11 +725,11 @@ func TestGoldenPinsTheProgramButtonInconsistency(t *testing.T) {
 	if synthetic != 2 {
 		t.Errorf("synthetic program buttons = %d, want 2", synthetic)
 	}
-	t.Logf("F6: %d synthetic buttons (enabled, uncategorised, payload_press=PRESS) vs %d derived ones "+
+	t.Logf("%d synthetic buttons (enabled, uncategorised, payload_press=PRESS) vs %d derived ones "+
 		"(disabled, config, payload_press=true)", synthetic, derived)
 }
 
-// TestBothButtonPathsShareTheCommonPayloadShape is F6's structural half.
+// TestBothButtonPathsShareTheCommonPayloadShape is the structural half.
 //
 // The 18 command-derived buttons and the 2 synthetic program buttons are
 // built by two different functions. They now share basePayload, and this
@@ -752,7 +752,7 @@ func TestBothButtonPathsShareTheCommonPayloadShape(t *testing.T) {
 		for _, k := range common {
 			if _, has := r.Payload[k]; !has {
 				t.Errorf("%s is missing the common key %q — the two button "+
-					"builders have diverged again (F6)", r.Topic, k)
+					"builders have diverged again", r.Topic, k)
 			}
 		}
 		// segments: homeassistant/button/<node>/<key>/config
@@ -784,7 +784,7 @@ func TestBothButtonPathsShareTheCommonPayloadShape(t *testing.T) {
 	}
 }
 
-// TestOptionsAreSortedInTheDisplayLanguage is F11. enumOptions sorts the
+// TestOptionsAreSortedInTheDisplayLanguage: enumOptions sorts the
 // raw enumeration member names, which are English; localizeOptions then
 // translated them. So a German dropdown came out ordered by its English
 // originals — OperationState read ["Auto", "Aus", "Ein"], i.e.
@@ -815,12 +815,12 @@ func TestOptionsAreSortedInTheDisplayLanguage(t *testing.T) {
 			if checked == 0 {
 				t.Fatal("no multi-option entities in the pin")
 			}
-			t.Logf("F11: %d option lists, all ordered in %s", checked, tc.lang)
+			t.Logf("%d option lists, all ordered in %s", checked, tc.lang)
 		})
 	}
 }
 
-// TestGermanOptionsAreNotInEnglishOrder is the specific row the finding
+// TestGermanOptionsAreNotInEnglishOrder is the specific row that finding
 // named, held as a literal so the ordering cannot silently revert.
 func TestGermanOptionsAreNotInEnglishOrder(t *testing.T) {
 	const want = `["Aus","Auto","Ein"]` // NOT ["Auto","Aus","Ein"], which is Auto/Off/On
@@ -842,8 +842,7 @@ func TestGermanOptionsAreNotInEnglishOrder(t *testing.T) {
 //
 // The literals below were added after the fact: the doc comment claimed
 // them from the start, but the body only logged the census and asserted
-// that it was non-empty. The measurement document's own census table
-// (notes/adr0070-phase7-measurement.md §2.2) is one off in two rows
+// that it was non-empty. An earlier count was off in two rows
 // because of it — 499 sensors / 36 selects and a 176-entity curated set,
 // against the 498 / 37 / 177 the builder actually produces. A census that
 // is only logged is not a pin.
@@ -912,7 +911,7 @@ func TestGoldenPinsDuplicateUniqueIDs(t *testing.T) {
 
 // TestSlugAgreesWithLibrarySlug counts, over the REAL catalogue, how many
 // of this bridge's slug outputs a transliterating slug would change.
-// ADR 0070's shared library transliterates (ü -> ue) and substitutes a
+// go-hamqtt transliterates (ü -> ue) and substitutes a
 // non-empty fallback for an empty slug; this bridge transliterates
 // differently (ü -> u) and returns "" for an all-non-alphanumeric input.
 //

@@ -4,7 +4,7 @@ This add-on runs the [go-homeconnect2mqtt](https://github.com/SukramJ/go-homecon
 daemon inside Home Assistant. It bridges local Home Connect appliances
 (Bosch/Siemens/Gaggenau/Neff) to MQTT — over the appliance's local WebSocket
 protocol, no cloud in normal operation — with Home Assistant MQTT discovery and
-a read-only diagnostic web UI.
+a web UI.
 
 ## Installation
 
@@ -64,9 +64,9 @@ zigbee2mqtt); set it only to target a different broker.
 ## Diagnostic web UI
 
 After starting, open the add-on's **Web UI** (side-panel icon). It is served
-through Home Assistant Ingress — no port needs to be exposed — and shows a live,
-read-only snapshot of every appliance's connection state, last-update age and
-feature values.
+through Home Assistant Ingress — no port needs to be exposed — and shows
+every appliance's connection state, last-update age and feature values, and
+writes the features that can be written.
 
 ## Notes
 

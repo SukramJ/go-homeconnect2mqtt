@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package homeconnect
 
@@ -40,9 +40,9 @@ type Socket interface {
 	Close() error
 }
 
-// applianceURL builds the WebSocket URL for host, fixing the upstream
-// IPv6 double-bracket bug (#409): existing brackets are stripped before
-// wrapping, and a link-local zone id is percent-encoded per RFC 6874.
+// applianceURL builds the WebSocket URL for host. An IPv6 literal may be
+// given with or without brackets and gets them once; a link-local zone id
+// is percent-encoded per RFC 6874.
 func applianceURL(host string, secure bool) (string, error) {
 	host = strings.TrimSpace(host)
 	if host == "" {

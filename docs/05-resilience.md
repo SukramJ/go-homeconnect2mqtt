@@ -1,181 +1,159 @@
-# Home Connect — Resilience: Error Classes, Issues & Countermeasures
+# Resilience: what goes wrong, and what the code does
 
-> The local Home Connect integration is **not an officially documented API**. Real-world
-> practical problems stem from the GitHub issues of `homeconnect_local_hass` (86 open,
-> 41 of them with a bug label) and `homeconnect_websocket` (8 issues). This document condenses the
-> relevant issues into **error classes with concrete Go countermeasures** — resilience is
-> the core requirement of `go-homeconnect2mqtt`.
+Appliances sleep, close connections, differ from their own description and
+refuse requests at the wrong moment. This page sorts what is known of that into
+eight classes. The code cites them as **FK-1** to **FK-8**.
 
-As of: 2026-06-23. Maintenance status: the integration became active again in June 2026 after
-~10 months of silence (beta `1.0.5b11`), but with a large backlog; many fixes exist only as
-unmerged community PRs. The core library is better maintained (`1.5.3`, March 2026).
-
----
-
-## 1. The 8 Error Classes (Priority for Go)
-
-### FK-1 — Connection stability / Reconnect ★★★ (most common class)
-
-**Symptoms:** A device runs stably for weeks, then drops to `unavailable`; a reconnect loop
-with `WSServerHandshakeError: 404 ... ws://…/homeconnect` does not recover; sleeping devices
-cause endless errors.
-
-**Issues:** local_hass #403 (404 loop, open), #293 (off device → "Failed setup, will retry" loop),
-#339 (off device blocks HA startup ~5 min), #287/#44/#42 (flapping/disconnect during sleep);
-websocket #41 (permanently offline → 1000s of errors, **no backoff** in the code).
-
-**Go countermeasures:**
-- Reconnect with **exponential backoff + jitter** (e.g. 1 s → 30 s, ±500 ms). Python has none.
-- **Offline = normal state**, not an error: device sleeping/off → MQTT `<name>/status/<haId>/online` = `false` (and `<name>/connected` = `1` once no appliance is reachable; `0` by LWT),
-  keep polling with backoff, **never** crash the tool/worker.
-- **Connect timeout** at startup (an off device must not block tool startup — see #339).
-- **Log rate limiting** for recurring connect errors.
-- Handle the 404 handshake specifically: full reconnect (fresh socket/state), not a retry on a dead socket.
-- One isolated worker per device (a crashing device must not affect others).
-
-### FK-2 — Crypto / HMAC desync ★★★
-
-**Symptoms:** A flood of `HMAC Failure` (real-world: 4124 of them), receive loop tears down;
-`Message not of Type binary`; handshake `500`/`404`.
-
-**Issues:** websocket #62 (HMAC, open); local_hass #255/#128/#177 (`500 /ro/allMandatoryValues`),
-#16/#158 (not binary / timeout), #297 (TLS auth failed).
-
-**Go countermeasures (details in `01-protocol.md` §3.4):**
-- Compare HMAC in constant time.
-- On the **first** HMAC/padding/decode failure → **reconnect fully immediately**, do not keep reading.
-- Serialize TX/RX crypto state each with a mutex; treat CBC as a true stream.
-- Tolerate `500` in the handshake and make it retryable (no hard abort).
-
-### FK-3 — Device-specific parser/feature bugs ★★★ (largest block)
-
-**Symptoms:** Setup crash for individual devices; greedy regex; `None.enum`; `JSONDecodeError`
-when parsing `initValue`; wrong group ID format.
-
-**Issues:** local_hass #395/#385/#368/#277/#194/#145 (oven cavity regex `int('001.Remaining...')`),
-#407 (`None.enum` oven WaterTank), #210/#292/#95/#38 (hob `JSONDecodeError` during setup).
-
-**Go countermeasures:**
-- **Per-entity isolation:** a broken feature → skip + log, **never** discard the entire device.
-- Match group IDs strictly with `\d+`/`[^.]+`; ignore non-numeric ones.
-- None/existence guards everywhere (enum, optional fields).
-- Tolerant XML parser (see `02-data-model.md` §2).
-
-### FK-4 — Program start is device-specific ★★★
-
-**Symptoms:** A blind `POST /ro/activeProgram` fails with `400`/`501`/`541`.
-
-**Issues:** local_hass #322 (hood/dishwasher/washer start `400`), #371 (coffee `400`),
-#400 (dryer: no start entity), #201 (washer: no start since b10), #386 (hood fan off → `500`),
-#385 comment (hob: direct `selectedProgram` write required).
-
-**Go countermeasures — support three start paths:**
-1. **Standard:** `POST /ro/activeProgram {program, options}`.
-2. **Hob (cooktop):** direct `POST /ro/selectedProgram` (because `selectedProgram.validate=false`;
-   the standard start crashes with `NoneType.start` when nothing has been preselected).
-3. **Command-based:** `BSH.Common.Command.StartProgram` (if present).
-4. Hood fan off: **DELETE** `/ro/activeProgram` instead of value 0.
-5. Hood fan stage > 0 (#93): `POST /ro/activeProgram` with `Cooking.Common.Program.Hood.Venting`
-   and the `VentingLevel` stage as option (path 1), instead of a `/ro/values` write — on a Bosch
-   DWK87FN60/03, according to the reporter (no unpatched run or log), the value write changed
-   only the reported stage; the program start changed the motor speed (one model, reporter's
-   measurements; details in `04-device-mapping.md`
-   "Hood — dynamic"). `FanOff` is sent as `DELETE /ro/activeProgram` (item 4, #386); on a
-   DWK87FN60/03 the `/ro/values` write left the fan running (reporter, #93); the DELETE is
-   untested on hardware.
-
-### FK-5 — Dynamic `access` (write window) ★★
-
-**Symptoms:** Writing → `541 ProcessStateNotCompliant` / `400`, because the field is currently read-only.
-
-**Issue:** local_hass #384 (dryer): `BSH.Common.Root.ActiveProgram` (uid 256) switches
-**~every 30 s** between READWRITE and READ. Writing is only accepted within the READWRITE window.
-
-**Go countermeasures:**
-- React to `NOTIFY /ro/descriptionChange` (process access updates).
-- **Gate** writes: only send when `access ∈ {readwrite, writeonly}`; otherwise wait for the window
-  / retry with backoff.
-- Correct delayed-start message (example #384): `POST /ro/values [{551:delay},{256:programUID}]`.
-
-### FK-6 — Data type / enum mismatch ★★
-
-**Issues:** websocket #68 (float setting wants integer), #70 (`SELECTANDSTART` uppercase),
-#56 (enum value outside the enumeration), #66 (unknown program UID).
-
-**Go countermeasures (see `02-data-model.md` §7):**
-- Write a float with an integer value (stepSize==1) as an **integer**.
-- All string enums **case-insensitive**.
-- Enum miss → raw value; unknown UID → None/ignore.
-
-### FK-7 — Config flow / IPv6 / onboarding ★
-
-**Issues:** local_hass #410 (library exceptions not caught → "Unknown error"),
-#409 (IPv6 double brackets + zone ID), #268 (all already setup), #297 (no IP fallback on TLS).
-
-**Go countermeasures (see `03-profile-format.md`):**
-- Dedicated, categorized error types + **always** a manual-IP escalation.
-- IPv6: strip existing brackets, then wrap; handle zone IDs separately.
-
-### FK-8 — Localization / option coverage (low severity)
-
-Program names fall back to raw IDs (#298/#283/#15); many options are missing in the
-HA integration (EcoDry, CrystalDry, HalfLoad, iDos, Spin/Temp …). For a **generic**
-MQTT tool this is less critical, since ideally **all** features are exposed (see
-`04-device-mapping.md`).
+The reports are from the issues of
+[`homeconnect_local_hass`](https://github.com/chris-mc1/homeconnect_local_hass/issues)
+(below: HA no. …) and
+[`homeconnect_websocket`](https://github.com/chris-mc1/homeconnect_websocket/issues)
+(WS no. …), read in June 2026. What was reported there was not repeated here
+unless the text says so. A number with `#` is an issue of this repository.
 
 ---
 
-## 2. Device-specific Issues — Your Three Devices
+## 1. The classes
+
+### FK-1 — Connections that end
+
+**Seen:** an appliance is reachable for weeks and then no more; one that is
+switched off answers nothing, or the upgrade request with 404; one that sleeps
+drops the connection (HA no. 42, 44, 287, 293, 339, 403; WS no. 41).
+
+**Done:**
+
+- An appliance that cannot be reached is a state, not a failure: its item
+  `online` becomes `false`, the daemon runs on, and `<name>/connected` becomes
+  `1` when none is reachable.
+- Attempts go on for as long as the daemon runs, with a growing and partly
+  random wait (`01-protocol.md` §10), each with a new socket and session.
+- Starting does not wait for an appliance.
+- Each appliance has a goroutine of its own; a panic in it is caught and
+  restarts that appliance only.
+- The log line of a failed attempt is limited to one in 30 seconds.
+
+### FK-2 — An encrypted connection out of step
+
+**Seen:** after one failed check every later message fails too (WS no. 62); a
+message that is not binary (HA no. 16, 158); code 500 in answer to
+`/ro/allMandatoryValues` (HA no. 128, 177, 255); a refused TLS handshake
+(HA no. 297).
+
+**Done:** the first error of decryption ends the connection
+(`01-protocol.md` §3.4). The requests that only fetch information, and those
+for the first values, may be refused without ending the session
+(§6.2 and §6.3 there).
+
+### FK-3 — A feature that cannot be read
+
+**Seen:** the setup of a whole appliance fails on one element: an `initValue`
+that is not what was expected, a name without the number a pattern counted on,
+an enumeration that is not there (HA no. 38, 95, 194, 210, 292, 368, 395, 407).
+
+**Done:** the parser skips the element with a log line and keeps the rest
+(`02-data-model.md` §2). It does not interpret `initValue`, and it does not take
+names apart to find zones or cavities.
+
+### FK-4 — Starting and stopping a program
+
+**Seen:** which request starts a program differs by appliance; the wrong one is
+answered with 400 (HA no. 322, 371, 384), 501 or 541 (no. 384). For some
+appliances the start button is missing or unavailable (HA no. 201, 400).
+
+**Done:** `startStrategy` chooses:
+
+1. `Hob` and `Cooktop`: `POST /ro/selectedProgram`. A hob was reported to start
+   its program with this request alone (HA no. 385).
+2. An appliance with the feature `BSH.Common.Command.StartProgram`: that
+   command. It starts the program that is chosen at the appliance.
+3. Any other: `POST /ro/activeProgram` with the program.
+4. Stopping is `DELETE /ro/activeProgram`, and so is `FanOff` of a hood. An
+   issue reports 500 for switching the fan off another way (HA no. 386). On a
+   Bosch DWK87FN60/03 a `/ro/values` write of `FanOff` left the fan running
+   (reporter, #93); the `DELETE` is untested on hardware.
+5. A fan stage of a hood is a start of the program
+   `Cooking.Common.Program.Hood.Venting` with the stage as an option. On the
+   DWK87FN60/03 this changed the speed of the motor, while a value write changed
+   the reported stage only (reporter's measurements, one model).
+   [`04-device-mapping.md`](04-device-mapping.md) §4 has the details.
+
+### FK-5 — Features that are writable for a time
+
+**Seen:** a dryer switches `BSH.Common.Root.ActiveProgram` between `readwrite`
+and `read` about every 30 seconds, and refuses writes with 541 in between
+(HA no. 384).
+
+**Done:** `access` and `available` follow the updates of
+`/ro/descriptionChange`. A write over MQTT to a feature that is not writable, or
+one answered with 541, is tried again up to three times, one second apart, and
+then logged. A window that stays closed for longer is not waited for. The device
+API does not repeat a write.
+
+### FK-6 — Values and types
+
+**Seen:** a setting of type `Float` that refuses `4.0` and takes `4` (WS no. 68);
+words in capitals (WS no. 70); a number that is no member of the enumeration
+(WS no. 56); a running program the profile does not have (WS no. 66).
+
+**Done:** [`02-data-model.md`](02-data-model.md) §6.4 and §7.
+
+### FK-7 — Setting up
+
+**Seen:** a host name that does not resolve, with no way to give an address
+(HA no. 297); an IPv6 address in double brackets, or with a zone (HA no. 409).
+
+**Done:** the address is always configured. `applianceURL` accepts an IPv6
+address with and without brackets and with a zone. `hc-util connection-test`
+tries each appliance and says what failed.
+
+### FK-8 — Features nobody listed
+
+**Seen:** an option of an appliance is missing, because a program that works
+with a list of features does not have it.
+
+**Done:** every feature of the profile is published, and writable ones have a
+`set` topic. The lists of this project add names, units and classes, and decide
+what Home Assistant discovery shows (`04-device-mapping.md` §1b).
+
+---
+
+## 2. By appliance
 
 ### Dishwasher
 
-| Issue | Problem | Consequence for the Go tool |
-|---|---|---|
-| #322 | Siemens: program start `400 /ro/activeProgram` (intermittent) | start paths FK-4; retryable |
-| #373 | Bosch SMV4ECX30E: delayed start only a read-only sensor | offer `StartInRelative` as a controllable number |
-| #322 comment | `select…start_in` → `TypeError: NoneType not subscriptable` | `value["start"]` None-safe |
-| #297 | Bosch SMV6ZCX01G (TLS): "Authentication failed", no IP fallback | FK-7; TLS-PSK + IP fallback |
-| #351/#263/#205/#49 | EcoDry/ExtraDry/CrystalDry/HalfLoad options missing | expose all options generically |
-| #44/#42 | flapping when off / start button stuck after reconnect | FK-1 |
-| — | Delayed start: dishwasher uses `BSH.Common.Option.StartInRelative` | (in contrast to the washer, see below) |
+- A delayed start uses `BSH.Common.Option.StartInRelative`. One model has it as
+  a value to read only (HA no. 373, Bosch SMV4ECX30E).
+- Starting was answered with 400 now and then (HA no. 322).
 
-### Induction Hob/Cooktop — most fragile setup type
+### Hob
 
-| Issue | Problem | Consequence |
-|---|---|---|
-| #292/#204/#210/#95/#38 | setup crash `JSONDecodeError` when parsing `initValue` | FK-3: per-entity isolation, tolerant parser |
-| #128 | Bosch PIF695HC1E: `500 /ro/allMandatoryValues` | FK-2: tolerate handshake 500 |
-| #385 comment (Bosch PXX645HC1M) | zone status missing; `residuelheat` (typo) as state; `Access.NONE` commands; **start = direct `selectedProgram` POST** (`validate=false`) | FK-4 path 2; tolerate raw values |
-| #111/#261 | program start requires on-device confirmation | treat as expected behavior |
+- FK-4, path 1. The appliance may ask for a confirmation at its panel before it
+  starts (HA no. 111, 261).
+- Spelling is the appliance's own, for example `residuelheat` as a state
+  (HA no. 385, Bosch PXX645HC1M). It is passed on.
+- Each zone has features of its own, numbered in the name:
+  `Cooking.Hob.Status.Zone.<n>.…`.
 
-> Hob zones are detected dynamically: `Cooking.Hob.Status.Zone.<n>.{State,OperationState,PowerLevel,FryingSensorLevel,CurrentTemperature,HeatupProgress,Duration,...}` — see `04-device-mapping.md`.
+### Washer, dryer, washer-dryer
 
-### Washing Machine / Washer-Dryer (Washer/WasherDryer/Dryer)
-
-| Issue | Problem | Consequence |
-|---|---|---|
-| #201 | Bosch Series 8 WD: no program start since b10 (start unavailable, resume "not writeable") | FK-4 / FK-5 |
-| #179 | Bosch WDU28513: spin speed/temperature not settable, temp number missing | make `LaundryCare.Washer.Option.{SpinSpeed,Temperature}` writable |
-| #196 | Series 8 WD: delayed start "'Start in' not available" — **washer uses `BSH.Common.Option.FinishInRelative` (uid 551)**, not `StartInRelative` | correct field per device type |
-| #384 | Siemens dryer: `FinishInRelative` → `541`; **uid 256 dynamic access (~30 s)** | FK-5: write-window gating |
-| #400 | Bosch dryer WRB247D0FG: start button missing (no ActiveProgram entity) | derive start paths robustly |
-| #255 | Siemens washer: `500 /ro/allMandatoryValues` on re-setup | FK-2 |
-| #293/#403 | off state / 404 loop | FK-1 |
-| #224 | Bosch dryer: duration sensor min/max wrong | handle values tolerantly |
-
-**Delayed-start rule of thumb:** dishwasher → `StartInRelative`; washing machine/dryer →
-`FinishInRelative` (uid 551, often read-only/`access=none` until armed). Support both, None-safe.
+- A delayed start uses `BSH.Common.Option.FinishInRelative`, not
+  `StartInRelative` (HA no. 196). It may be read-only until a program is chosen.
+- FK-5 was reported for a dryer.
+- HA no. 384 has a message that the manufacturer's app sends to that dryer:
+  `POST /ro/values` with `FinishInRelative` and `BSH.Common.Root.ActiveProgram`
+  together. The reporter who sent the same got a 541 while `ActiveProgram` was
+  read-only, and an immediate start instead of a delayed one when it was
+  writable (the dryer was already waiting for a delayed start then). This project does not send it; delay and start are two writes.
 
 ---
 
-## 3. Resilience Design Principles (Summary)
+## 3. In short
 
-1. **Isolation per device** — own worker/goroutine + context; one device must never take down others.
-2. **Isolation per entity** — defensive parsing, skip+log instead of crash.
-3. **Offline is normal** — backoff + jitter, LWT/availability, no spam, no crash.
-4. **Crypto desync = full reconnect** — never keep reading on a desynced chain.
-5. **Writing is conditional** — check access/available/write window, device-specific start paths.
-6. **Read tolerantly, write strictly** — accept raw values/unknown UIDs; normalize types/enums when writing.
-7. **Observability** — structured logs (with redaction), per-device health (last-update age),
-   expose connection state over MQTT.
-8. **Never secrets** in logs/topics (psk, iv, serialNumber, mac, shipSki, deviceID).
+1. One appliance does not affect another, and one feature not the rest.
+2. Unreachable is a state.
+3. A connection in doubt is replaced.
+4. Reading is lenient; writing checks access, type and range first.
+5. What is refused is in the log, with topic, value and reason.
+6. Keys and identifiers are in neither log nor topic
+   ([`03-profile-format.md`](03-profile-format.md) §6).

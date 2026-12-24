@@ -12,8 +12,8 @@ For a standard Home Assistant install with the Mosquitto broker:
    - `name` — the appliance's name in Home Assistant.
    - `host` — the appliance's **LAN IP** (mDNS usually does not work from inside
      the container, so set an explicit IP).
-   - `haid` — the appliance haId (in the ZIP's `<serial>.json` and the parse
-     log). It is the device segment of every MQTT topic, and it auto-fills
+   - `haid` — the appliance haId (in the parse log, and as `haId` in
+     the ZIP's `.json`). It is the device segment of every MQTT topic, and it auto-fills
      `connection_type`, `psk64`/`iv64` and the description from the matching
      ZIP. You can still set any of those explicitly to override.
 3. Leave **`mqtt_server` empty** — the add-on auto-connects to the Home
@@ -35,11 +35,11 @@ For a standard Home Assistant install with the Mosquitto broker:
 | `mqtt_password` | password | `""` | MQTT password (only when `mqtt_server` is set). |
 | `mqtt_tls_ca` | str? | `""` | Path of a PEM CA bundle the broker certificate is verified against, for a broker whose certificate a private CA issued (replaces the system roots). `/ssl` (read-only) and `/share` are mapped, so e.g. `/ssl/ca.crt` or `/share/homeconnect/ca.pem`. Only used over TLS — see *MQTT over TLS* below. An unreadable or unusable file stops the add-on with an error naming it. |
 | `mqtt_tls_insecure` | bool | `false` | **Dangerous.** Skip the verification of the broker certificate — anyone on the network path can then impersonate the broker and read the MQTT credentials. Logged as a warning on every start. Cannot be combined with `mqtt_tls_ca`. |
-| `mqtt_topic` | str | `homeconnect` | The instance name: every topic is `<mqtt_topic>/<function>/…` (mqtt-smarthome 2.0). It is the **only** thing that keeps two instances on one broker apart — give each its own. The default `homeconnect` is also the default instance name of hobbyquaker's Node.js adapter `homeconnect2mqtt`; running both on one broker needs one of them renamed. One topic level: no `/`, `+` or `#`. |
+| `mqtt_topic` | str | `homeconnect` | The instance name: every topic is `<mqtt_topic>/<function>/…` (mqtt-smarthome 2.0). It is the **only** thing that keeps two instances on one broker apart — give each its own. Use a name that no other program on the broker uses. One topic level: no `/`, `+` or `#`. |
 | `maintenance` | bool | `true` | The maintenance topics `<mqtt_topic>/maintenance/…` (runtime log level, process stats). See *Maintenance* below — and its security note. |
 | `stats_interval` | int | `60` | Seconds between `<mqtt_topic>/maintenance/stats`; `0` switches them off. |
 | `hass_enable` | bool | `true` | Publish Home Assistant MQTT discovery so entities appear automatically. |
-| `hass_discovery` | list(full\|curated) | `curated` | `curated` (default) publishes only the primary set, aligned with the entities the official Home Connect integration creates (~60 instead of ~590 across three appliances); `full` exposes every feature (the long tail disabled-by-default + categorized as diagnostic/config). **Switching `full` → `curated` on a running installation DELETES entities:** the ~510 components per appliance that `curated` drops are tombstoned in the device document, so Home Assistant removes them along with their recorder history and anything referencing them. The add-on logs `hass.curated_components_omitted` with the count on start; see *Removing an entity* below. |
+| `hass_discovery` | list(full\|curated) | `curated` | `curated` (default) publishes only the primary set, the entries of `mapping.yaml` with `enabled_by_default: true`; `full` exposes every feature (the long tail disabled-by-default + categorized as diagnostic/config). **Switching `full` → `curated` on a running installation DELETES entities:** the components that `curated` drops are tombstoned in the device document, so Home Assistant removes them along with their recorder history and anything referencing them. The add-on logs `hass.curated_components_omitted` with the count on start; see *Removing an entity* below. |
 | `hass_discovery_refresh` | bool | `false` | One-shot migration. On start the add-on clears all its retained discovery configs and re-creates the entities, so Home Assistant picks up changes it caches at first registration (entity **category**, name). Set it `true`, restart, then set it back to `false`. Resets per-entity room/custom-name; entity ids and automations are preserved. |
 | `hass_birth_topic` | str? | `""` | Where Home Assistant announces its restart, so the add-on re-publishes discovery. Set it **only** if you changed the birth message topic in Home Assistant's MQTT integration options; empty means `homeassistant/status`. No `+` or `#`. |
 | `language` | list(en\|de) | `en` | Friendly-name language. Entity **names** are localized; entity **ids** stay English and language-independent. |
@@ -152,10 +152,10 @@ is tell two instances apart that share a `mqtt_topic` root: nothing in the
 topic tree or the payload distinguishes them, so give each instance its own
 root.
 
-That matters most for the cheapest trigger there is, one option: on a
-three-appliance installation, flipping `hass_discovery` from `full` to
-`curated` removes **about 510 entities per appliance**. The add-on says so on
-start —
+That matters most for the cheapest trigger there is, one option: flipping
+`hass_discovery` from `full` to `curated` removes most entities of an
+appliance. The add-on says how many on start; on the made-up test appliance,
+which has every feature of `mapping.yaml`, it is 510 of 687 —
 
 ```
 WARN hass.curated_components_omitted device=Geschirrspüler omitted=510 published=177

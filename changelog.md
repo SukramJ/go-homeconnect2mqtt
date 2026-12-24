@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format loosely
 follows Keep a Changelog; versions track `internal/version/version.go`.
 
+## [Unreleased]
+
+### Changed
+
+- The heads of the files name "The go-homeconnect2mqtt Authors" (`AUTHORS`), and
+  the work a file has portions of; `NOTICE.md` lists the works and is in the
+  release archives and images, with the licence texts. `docs/provenance.md` has
+  the rules and `script/headercheck` checks them.
+- Documentation: the pages on the protocol, the data model, the profile,
+  resilience, the architecture and the web API are written anew and say what the
+  bridge does. An entry in `devices.yaml` needs a `host`; `manual_host` has no
+  effect.
+
 ## [0.24.0] - 2026-12-20
 
 ### Added

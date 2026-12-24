@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -11,14 +11,14 @@ import (
 	"testing"
 )
 
-// Moved twice since #40: by F4, the device sub-tree subscription gained
-// "options": ["WithNoLocal"]; by F1, "homeconnect/status" left
+// Moved twice since #40: the device sub-tree subscription gained
+// "options": ["WithNoLocal"]; "homeconnect/status" left
 // "availability_topics_no_entity_reads", which is now the single
-// connection_state topic (F7, deliberately left); by F5, the programless
+// connection_state topic (deliberately left); and the programless
 // selected-program entity became a read-only sensor, so it no longer
 // advertises a command topic.
 //
-// Moved a third time by ADR 0070 phase 7 step 5, in exactly two rows,
+// Moved a third time by the move onto publisher.Runtime, in exactly two rows,
 // both hand-edited and neither regenerated:
 //
 //   - `subscribe_filters` loses "homeassistant/+/+/+/config" and
@@ -33,14 +33,14 @@ import (
 //     same single pinned value go-mtec2mqtt's equivalent step moved, for
 //     the same reason.
 //   - `publish_qos_retain.bridge_will` said "qos=0 retain=true" and the
-//     will has gone out at MQTT_QOS since #41 fixed F1
+//     will has gone out at MQTT_QOS since #41
 //     (cmd/homeconnect2mqtt/main.go, asserted by
 //     TestWillIsTheAvailabilitySourceEveryEntityReads). The row was
 //     prose that nothing measured, so it went stale in the commit that
 //     changed the thing it describes. It is corrected here and
 //     TestWillRowMatchesTheWillTheRuntimeStates now measures it.
 //
-// Moved a fourth time by F5 of the tombstone review, in exactly one row and
+// Moved a fourth time when the tombstone read-back was added to it, in exactly one row and
 // in the ADDITIVE direction: `subscribe_filters` gains
 // "homeassistant/device/+/config" at MQTT_QOS, the tombstone read-back's
 // snapshot window. The subscription itself shipped with the read-back; what
@@ -73,14 +73,13 @@ import (
 // Moved a sixth time by the go-hamqtt v0.42.0 lift, in exactly one row,
 // REGENERATED: `subscribe_filters` loses "homeassistant/#" and gains
 // "homeassistant/+/+/config" and "homeassistant/+/+/+/config" at MQTT_QOS
-// — publisher.Runtime.Sweep's window since v0.42.0 (go-hamqtt
-// HQ-P1-peer-04), now measured off the transport by measuredSweepWindow
+// — publisher.Runtime.Sweep's window since v0.42.0, now measured off the transport by measuredSweepWindow
 // instead of stated by hand. No published topic, QoS or retain flag moved.
 //
 // topicsGoldenDigest is the SHA-256 of internal/bridge/testdata/topics.json,
 // held outside the file so a regeneration cannot pass unnoticed. See the
 // long note in internal/hass/golden_digest_test.go — same reasoning, same
-// standard: updating this literal is a declaration that names a finding.
+// standard: updating this literal is a declaration that says what moved.
 const topicsGoldenDigest = "2bd761f4b6388035a9395763e8190c56795185ec39c0e236c894bd103b17e9ab"
 
 // TestTopicsGoldenMatchesItsPinnedDigest fails when topics.json was
@@ -88,7 +87,7 @@ const topicsGoldenDigest = "2bd761f4b6388035a9395763e8190c56795185ec39c0e236c894
 func TestTopicsGoldenMatchesItsPinnedDigest(t *testing.T) {
 	t.Parallel()
 	if *updateTopicsGolden {
-		t.Skip("regenerating: update topicsGoldenDigest by hand, naming the finding")
+		t.Skip("regenerating: update topicsGoldenDigest by hand, saying what moved")
 	}
 	b, err := os.ReadFile("testdata/topics.json")
 	if err != nil {
@@ -102,7 +101,7 @@ func TestTopicsGoldenMatchesItsPinnedDigest(t *testing.T) {
 	if got := hex.EncodeToString(sum[:]); got != topicsGoldenDigest {
 		t.Errorf("topics.json: digest %s, pinned %s\n"+
 			"The file was regenerated. Update topicsGoldenDigest in the same commit, "+
-			"and name in the commit message which finding moves these bytes.",
+			"and say in the commit message what moves these bytes.",
 			got, topicsGoldenDigest)
 	}
 }

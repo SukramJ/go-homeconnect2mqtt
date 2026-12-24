@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -18,10 +18,10 @@ import (
 // on a broker it shares with every other Home Assistant integration and
 // possibly with a second instance of itself, so its predicates are pinned
 // by DRIVING the sweep rather than by asking them. That distinction is
-// not pedantry: go-mtec2mqtt's step-5 PR asserted its ownership
+// not pedantry: go-mtec2mqtt once asserted its ownership
 // predicates directly, recorded a two-instance overlap as harmless, and
 // one PR later the same overlap deleted a sibling instance's entire fleet
-// (its PR #54, finding F4). A test that only questions a predicate cannot
+// (go-mtec2mqtt#54). A test that only questions a predicate cannot
 // see what the pass built out of it.
 
 // seedRetained installs a retained discovery tree on the stub broker.
@@ -52,7 +52,7 @@ func retractedTopics(rec *subRecorder) []string {
 }
 
 // ownAvailability is the two-source availability list every payload this
-// daemon renders has carried since F1, for an appliance of the instance
+// daemon renders has carried since both levels are declared, for an appliance of the instance
 // rooted at root.
 //
 // It is what makes a payload ATTRIBUTABLE rather than merely
@@ -84,7 +84,7 @@ func backofenConfig(key string) string {
 // daemon: a different MQTT_TOPIC root, the same HASS_BASE_TOPIC, and an
 // appliance the operator happened to give the same name. Every identity
 // string is byte-identical to ours — node id, unique_id, config topic —
-// because MQTT_TOPIC appears in none of them. That is finding F8, and the
+// because MQTT_TOPIC appears in none of them. The
 // state topic is the only place the two differ.
 func siblingConfig(key string) string {
 	return `{"availability":[{"topic":"other_root/status"},{"topic":"other_root/` + pinDevice +
@@ -100,7 +100,7 @@ func siblingConfig(key string) string {
 // 20 of every appliance's 687 configs (6 of the curated 177) carry none —
 // and a rule that fell back to the bare `homeconnect_` namespace when the
 // state topic was absent claimed a sibling instance's buttons as its own.
-// What a button does carry is a command_topic and, since F1, both
+// What a button does carry is a command_topic and, since both levels are declared, both
 // availability sources, every one of them under the publishing instance's
 // own root.
 func ourButtonConfig(key string) string {
@@ -151,7 +151,7 @@ func TestReportOnlySweepOverTheRealFleet(t *testing.T) {
 		// Ours and live.
 		live: ourConfig("live"),
 		// A SIBLING INSTANCE of this daemon, same device name, different
-		// MQTT_TOPIC. Identical topic, identical unique_id (F8).
+		// MQTT_TOPIC. Identical topic, identical unique_id.
 		"homeassistant/sensor/geschirrspuler/sibling_only/config": siblingConfig("sibling_only"),
 		// Other integrations sharing the discovery prefix.
 		"homeassistant/sensor/zigbee2mqtt_bridge/state/config":  `{"unique_id":"zigbee2mqtt_x","state_topic":"zigbee2mqtt/x"}`,
@@ -196,7 +196,7 @@ func TestReportOnlySweepOverTheRealFleet(t *testing.T) {
 	}
 }
 
-// TestSweepSparesASiblingInstancesConfigs is F8's protection, driven
+// TestSweepSparesASiblingInstancesConfigs is that protection, driven
 // rather than asked.
 //
 // Two instances of this daemon on one broker with different MQTT_TOPIC
@@ -230,7 +230,7 @@ func TestSweepSparesASiblingInstancesConfigs(t *testing.T) {
 	cleared := b.reconcileOrphansOnce(t.Context(), dev.name, map[string]bool{})
 	if got := retractedTopics(rec); len(got) != 0 || cleared != 0 {
 		t.Fatalf("retracted %v (%d) — that is a SIBLING instance's fleet, and it will not "+
-			"republish (F8). The topic, the node id and the unique_id are identical to ours; "+
+			"republish. The topic, the node id and the unique_id are identical to ours; "+
 			"only the state topic in the payload is not", got, cleared)
 	}
 }
@@ -241,8 +241,7 @@ func TestSweepSparesASiblingInstancesConfigs(t *testing.T) {
 // per-entity configs, so its published set no longer names the 687 topics
 // the not-yet-upgraded instance B still owns.
 //
-// Here the upgrade is simulated the only way it can be before step 6
-// exists — by publishing nothing at all, which is exactly what an
+// Here the upgrade is simulated by publishing nothing at all, which is exactly what an
 // upgraded instance's per-entity set looks like.
 func TestAStaggeredUpgradeDoesNotDeleteTheSiblingsFleet(t *testing.T) {
 	shortWindow(t)
@@ -252,7 +251,7 @@ func TestAStaggeredUpgradeDoesNotDeleteTheSiblingsFleet(t *testing.T) {
 	for _, key := range []string{"mode", "operationstate", "doorstate"} {
 		tree["homeassistant/sensor/geschirrspuler/"+key+"/config"] = siblingConfig(key)
 	}
-	// The buttons are the part this step makes strictly worse. An upgraded
+	// Then the buttons. An upgraded
 	// instance publishes no per-entity configs AT ALL, so every one of the
 	// sibling's is unclaimed at once — and a rule that fell back to the
 	// bare namespace for a payload with no state_topic would clear all 20
@@ -373,13 +372,11 @@ func TestSweepSparesADeclaredConfigOutsideThisBatch(t *testing.T) {
 // It replaced two narrower filters the hand-rolled reconcile installed
 // (homeassistant/+/+/+/config for the refresh flag and
 // homeassistant/+/<slug>/+/config per device, both hard-wired to QoS 0)
-// with one window at MQTT_QOS. That is the single pinned value this step
-// moves, and this is the assertion that says so out loud.
+// with one window at MQTT_QOS. This is the assertion that holds the QoS.
 //
 // Since go-hamqtt v0.42.0 the window is the two config-topic filters
 // `<prefix>/+/+/config` and `<prefix>/+/+/+/config` instead of
-// `<prefix>/#` (go-hamqtt HQ-P1-peer-04, CHANGELOG "Runtime.Sweep and the
-// SupersedeObserved snapshot subscribe …"): they cover every config topic
+// `<prefix>/#`: they cover every config topic
 // form, and no longer Home Assistant's birth topic.
 func TestSweepWindowIsTheOnlyDiscoverySubscription(t *testing.T) {
 	shortWindow(t)

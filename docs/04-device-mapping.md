@@ -1,39 +1,35 @@
 # Home Connect — Feature Catalogues & MQTT/HA Mapping
 
-> Complete feature catalogue (verbatim from `homeconnect_local_hass`
-> `entity_descriptions/`) for **BSH.Common** plus the three target appliances
-> **Dishwasher, Induction Hob, Washer**, along with the recommended
-> mapping onto MQTT topics and Home Assistant discovery.
->
-> The HA integration uses a **curated allowlist** (fixed feature names → platform).
-> `go-homeconnect2mqtt`, by contrast, should map **all features** of the appliance generically
-> onto MQTT (more resilient, more complete) and use these catalogues only for **enrichment**
-> (device_class, unit, sensible defaults, appliance-specific start paths).
+How features become MQTT items and Home Assistant entities, and lists of the
+features that dishwashers, hobs and washers are known to have.
+
+Every feature of a profile is published (§6). The lists in §2 to §5 are for
+reading: the code does not use them. They are derived from the descriptions of
+the entities in
+[`homeconnect_local_hass`](https://github.com/chris-mc1/homeconnect_local_hass)
+(Copyright 2025 chris_mc1, MIT; [NOTICE.md](../NOTICE.md)), and their platform
+is the one of that integration, which may differ from ours.
 
 ---
 
-## 1. Mapping Framework (HA Platform Heuristic)
+## 1. Platforms
 
-The HA integration binds each "EntityDescription" to one fixed feature name (`entity`)
-or several (`entities`). An entity is created only if **all** referenced features are present in the
-appliance. Plus **dynamic generators** (callables that derive at runtime from the
-appliance).
+`classify` in `internal/hass/payload.go` chooses the platform of a feature:
 
-**Platform assignment (heuristic, transferable to MQTT/HA discovery):**
+| Feature | Platform |
+|---|---|
+| command | `button` |
+| event | `binary_sensor`; on for `Present`, off for `Off` |
+| chosen program | `select` when writable and the profile has programs, else `sensor` |
+| running program | `sensor` |
+| program, protection port | none |
+| enumeration | `select` when writable, else `sensor` |
+| `Boolean` | `switch` when writable, else `binary_sensor` |
+| `Integer`, `Float` | `number` when writable, else `sensor` |
+| anything else | `sensor` |
 
-| Platform | Source | Criterion |
-|---|---|---|
-| `switch` | Setting/Option | boolean; optional `value_mapping=(on,off)` for enum switches (e.g. PowerState On/Off) |
-| `select` | Setting/Option | enum, `access ∈ {readwrite, writeonly}` |
-| `sensor` | Status/Option | read; `device_class=ENUM` for enum, otherwise DURATION/TEMPERATURE/PERCENTAGE/SIGNAL_STRENGTH |
-| `binary_sensor` | Event/Status | `value_on`/`value_off` sets (events: on=`{Present,Confirmed}`, off=`{Off}`; door: open/closed) |
-| `number` | Setting/Option | numeric, writable; min/max/step **dynamically from the entity** (MinMax), description only a fallback |
-| `button` | Command | e.g. `…Command.AbortProgram`; `start_button` only if a program with `Execution.SELECT_AND_START` exists |
-| `event_sensor` | multiple events | combined (e.g. salt: `SaltLack`+`SaltNearlyEmpty` → `empty/nearly_empty/full`) |
-| `light`/`fan` | dynamic | hood/ambient light or hood fan stages |
-
-**Value conventions:** `unique_id = "<deviceID>-<key>"`; enum values resolved via FeatureMapping;
-`has_state_translation` ⇒ lowercased values; program name = `program.lower().replace(".","_")`.
+Two buttons, to start the chosen program and to stop the running one, are added
+to an appliance with programs.
 
 ---
 
@@ -52,28 +48,21 @@ unset field falls back to the heuristic:
 | `enabled_by_default` | tri-state; overrides the primary heuristic. |
 | `exclude` | never expose this feature. |
 
-**Localized values.** Enum/dropdown member values are localized per `LANGUAGE`
-too: `select` options, enum-sensor options and the published state carry the
-localized label (HA's native enum translations aren't available to MQTT
-discovery), and the write path accepts the localized label. Entity ids stay
-English. The German catalogue mirrors the official Home Assistant `home_connect`
-integration: `mapping.yaml` (~680 features: `name`/`name_de`/`device_class`/
-`entity_category`) is derived from the official entity descriptions via
-`aiohomeconnect` feature keys, and `internal/i18n/catalog_gen.go` (~400 member
-labels) localizes the dropdown values. German labels are project-authored (the
-integration ships no `de.json` in source). Uncatalogued values pass through
-unchanged, keeping options and state consistent.
+**Labels of values.** With `LANGUAGE: de` the options of a `select` and of an
+enumeration sensor are German; the published state stays the member's name, and
+templates in the discovery document translate between the two. A `set` accepts
+name and label. The labels are in `internal/i18n/catalog_gen.go`, written for
+this project; a member without one keeps its name.
 
 **Decluttering policy.** A small primary set (power/operation/door state,
 active/selected program, remaining time/progress, key events) is enabled and
 uncategorized. The long tail is published **disabled-by-default** (one click to
-enable in HA) and categorized diagnostic/config — so a device drops from ~195 to
-~28 entities shown, without dropping the "expose everything" promise.
+enable in HA) and categorized diagnostic/config — so a device shows
+a few dozen entities at first.
 `HASS_DISCOVERY: curated` (the **default**) instead publishes only this primary
-set, aligned with the features the official Home Assistant `home_connect`
-integration exposes as entities; `full` publishes every feature (long tail
-disabled-by-default). The curated/primary set is the `enabled_by_default: true`
-features in `mapping.yaml` (the official catalogue); everything else is omitted.
+set; `full` publishes every feature (long tail disabled-by-default). The
+curated/primary set is the `enabled_by_default: true` features in
+`mapping.yaml`; everything else is omitted.
 
 **Orphan cleanup.** When a device's feature set changes (exclusions, renames, or
 switching to curated), the bridge clears its own now-orphaned retained discovery
@@ -105,18 +94,22 @@ Applies (partly) to **all** appliances. (`common.py`)
 | count_started | `BSH.Common.Status.Program.All.Count.Started` | TOTAL_INCREASING (+ ProgramSessionSummary.Latest start/end) |
 | count_completed | `BSH.Common.Status.Program.All.Count.Completed` | TOTAL_INCREASING |
 | wifi_signal_strength | `BSH.Common.Status.WiFiSignalStrength` | SIGNAL_STRENGTH/dBm (diagnostic) |
+| energy_consumed | `BSH.Common.Status.Program.All.Energy.Consumed` | ENERGY/Wh, TOTAL_INCREASING |
+| water_consumed | `BSH.Common.Status.Program.All.Water.Consumed` | WATER/mL, TOTAL_INCREASING |
+| stopwatch_time | `BSH.Common.Status.StopWatchTime` | DURATION/s |
+| stopwatch_state | `BSH.Common.Status.StopWatchState` | ENUM |
 
 ### Binary Sensors (Status/Event)
 | key | Feature | device_class |
 |---|---|---|
 | door_state | `BSH.Common.Status.DoorState` | DOOR (on=`{Open,Ajar}`, off=`{Closed,Locked}`) |
-| aqua_stop | `BSH.Common.Event.AquaStopOccured` | PROBLEM |
-| low_water_pressure | `BSH.Common.Event.LowWaterPressure` | PROBLEM |
+| aqua_stop | `BSH.Common.Event.AquaStopOccured` | PROBLEM (on=`{Present}`, off=`{Off,Confirmed}`) |
+| low_water_pressure | `BSH.Common.Event.LowWaterPressure` | PROBLEM (on=`{Present}`, off=`{Off,Confirmed}`) |
 | remote_start_allowed | `BSH.Common.Status.RemoteControlStartAllowed` | (diagnostic) |
-| program_aborted | `BSH.Common.Event.ProgramAborted` | PROBLEM |
+| program_aborted | `BSH.Common.Event.ProgramAborted` | PROBLEM (on=`{Present,Confirmed}`, off=`{Off}`) |
 | program_finished | `BSH.Common.Event.ProgramFinished` | (on=`{Present,Confirmed}`, off=`{Off}`) |
 | interior_illumination | `BSH.Common.Status.InteriorIlluminationActive` | (diagnostic) |
-| alarm_clock_elapsed | `BSH.Common.Event.AlarmClockElapsed` | |
+| alarm_clock_elapsed | `BSH.Common.Event.AlarmClockElapsed` | (on=`{Present,Confirmed}`, off=`{Off}`) |
 
 ### Switches / Selects / Numbers
 | key | Feature | Platform |
@@ -131,34 +124,35 @@ Applies (partly) to **all** appliances. (`common.py`)
 
 ### Buttons (Commands)
 `BSH.Common.Command.AbortProgram` · `PauseProgram` · `ResumeProgram` · `MainsPowerOff` ·
-`AcknowledgeEvent` · `RejectEvent`
+`StopWatchStartPauseResume` · `StopWatchReset`
 
 ### Dynamic Generators (important for understanding)
 - **Power switch/select** (`generate_power_switch`): from the `BSH.Common.Setting.PowerState` enum,
-  form the switchable states (filtered via min/max). Exactly 2 states matching one of the
-  pairings → **switch** with `value_mapping`:
-  ```
-  POWER_SWITCH_VALUE_MAPINGS = ("On","MainsOff") | ("Standby","MainsOff") | ("On","Off")
-                               | ("On","Standby") | ("Standby","Off")
-  ```
-  otherwise → **select** (all states, lowercased).
+  form the switchable states (filtered via min/max). They always make a **select**
+  (lowercased), which is disabled by default unless there are more than two. Exactly
+  2 states matching one of the pairings also make a **switch** with `value_mapping`:
+  `On`/`MainsOff`, `Standby`/`MainsOff`, `On`/`Off`, `On`/`Standby`, `Standby`/`Off`.
 - **Program** (`generate_program`): select `BSH.Common.Root.SelectedProgram` + sensor
   `BSH.Common.Root.ActiveProgram`; program names sorted; favourites
   (`BSH.Common.Program.Favorite.<x>`) resolved via `BSH.Common.Setting.Favorite.<x>.Name`.
 - **Start button** (`generate_start_button`): only if a program has `Execution.SELECT_AND_START`
-  → button on `BSH.Common.Root.ActiveProgram` (uid 256 — see FK-5 in `05-resilience.md`).
-- **WiFi sensor**, **temperature-unit select**: fallbacks.
+  or `Execution.NONE` → button on `BSH.Common.Root.ActiveProgram`.
+- **WiFi sensor**: also made when the profile has no such feature.
+- **Temperature-unit select**: only with more than two values.
 
 ---
 
 ## 3. Dishwasher — `Dishcare.Dishwasher.*` (`dishcare.py`)
 
 ### Binary Sensors (events, all PROBLEM/diagnostic, on=`{Present,Confirmed}` off=`{Off}`)
-`Status.EcoDryActive` · `Event.MachineCareReminder` · `Event.LowVoltage` ·
+`Event.MachineCareReminder` · `Event.LowVoltage` ·
 `Event.MachineCareAndFilterCleaningReminder` · `Event.WaterheaterCalcified` ·
 `Event.SmartFilterCleaningReminder` · `Event.CheckFilterSystem` · `Event.DrainingNotPossible` ·
 `Event.DrainPumpBlocked` · `Event.FlexSpray.Error.{Blocked,General,SprayArmNotMounted}`
 *(FlexSpray = Bosch "PowerControl")*
+
+### Binary Sensors (without class, category or on/off values)
+`Status.EcoDryActive` · `Option.{IntensivZone,HalfLoad,HygienePlus,Pretreatment}`
 
 ### Event Sensors (combined → `empty`/`nearly_empty`/`full`)
 - Rinse aid: `Event.RinseAidLack` + `Event.RinseAidNearlyEmpty`
@@ -169,25 +163,28 @@ Applies (partly) to **all** appliances. (`common.py`)
 `Setting.SoundLevelSignal` · `Setting.SoundLevelKey` · `Setting.WaterHardness` ·
 `Setting.SensitivityTurbidity` · `Setting.EcoAsDefault` ·
 `Option.FlexSpray.{Type,FrontLeft,BackLeft,BackRight,FrontRight}` ·
-`Setting.FlexSpray.Custom.{FrontLeft,BackLeft,BackRight,FrontRight}`
+`Setting.FlexSpray.Custom.{FrontLeft,BackLeft,BackRight,FrontRight}` ·
+`Setting.InteriorLightMode`
 
 ### Sensor
-`Status.ProgramPhase` (ENUM)
+`Status.ProgramPhase` (ENUM) · `Status.MachineCareReminder.RemainingProgramRuns`
 
 ### Switch (Options = per program; Settings = config)
 `Option.ExtraDry` · `Option.HygienePlus` · `Option.IntensivZone` · `Option.VarioSpeedPlus` ·
 `Option.SilenceOnDemand` · `Option.BrillianceDry` · `Option.ZeoliteDry` (CrystalDry) ·
-`Option.HalfLoad` · `Option.ExtraRinse` · `Setting.ExtraDry` · `Setting.SpeedOnDemand` ·
+`Option.HalfLoad` · `Option.ExtraRinse` · `Option.Pretreatment` · `Option.EcoDry` ·
+`Setting.ExtraDry` · `Setting.SpeedOnDemand` ·
 `Setting.InfoLight`
 
+### Light
+`Setting.InteriorLight`
+
 **Start/Delayed start:** standard path (`/ro/activeProgram`), delayed via
-`BSH.Common.Option.StartInRelative`. On `400`, retryable (#322).
+`BSH.Common.Option.StartInRelative`.
 
 ---
 
 ## 4. Induction Hob — `Cooking.Hob.*` / `Cooking.Common.*` (`cooking.py`)
-
-> The most fragile setup type (FK-3). Zones are detected **dynamically via regex**.
 
 ### Dynamic Zone Sensors — `generate_hob_zones`
 Regex: `^Cooking\.Hob\.Status\.Zone\.(\d+)\..*$` → one sensor per zone `<n>` (1-based),
@@ -206,8 +203,8 @@ provided the feature exists:
 | `.RemainingProgramTime` | DURATION/s | + attr `.AutoCounting` |
 | `.ProgramProgress` | % | |
 
-⚠️ **#395/#368 bug class:** match the group ID strictly as `(\d+)`, ignore non-numeric matches
-(`int("001.RemainingProgramTime")` crashes). Per-zone creation with an existence guard.
+Here the zones need no such pattern: each of these features is published by its
+own name.
 
 ### Static Cooking Sensors/Settings
 - Hood: `Setting.IntervalTimeOff/On`, `Setting.DelayedShutOffTime`,
@@ -218,6 +215,8 @@ provided the feature exists:
 
 ### Select / Switch (Hob/Hood relevant)
 - `Cooking.Hob.Setting.Ventilation` (select, config)
+- `Cooking.Hood.Setting.{WorkingLightStartupSetting,WorkingLightShutdownSetting}` (select, config)
+- `Cooking.Hob.Setting.EnergyConsumptionIndication` (switch, config)
 - `Cooking.Hood.Setting.IntervalStage` · `DelayedShutOffStage` · `CarbonFilterType` (select)
 - `Cooking.Common.Option.Hood.Boost` (switch) · `Cooking.Hood.Setting.NoiseReduction` (switch)
 - Oven settings: `Option.SetpointTemperature` (number °C), `Setting.DisplayBrightness`,
@@ -226,7 +225,7 @@ provided the feature exists:
 
 ### Hood — dynamic
 - **Fan** (`generate_hood_fan`): from `Cooking.Common.Option.Hood.VentingLevel` /
-  `IntensiveLevel`. ⚠️ Fan off via **DELETE** `/ro/activeProgram` (#386).
+  `IntensiveLevel`. What this project does with a write to `VentingLevel`:
   - **Stage > 0** (#93): a `VentingLevel` stage other than `FanOff` is applied by
     `POST /ro/activeProgram` with `Cooking.Common.Program.Hood.Venting` and the stage as
     option, plus `IntensiveLevel = 0` when that option is writable and its enumeration maps
@@ -237,7 +236,7 @@ provided the feature exists:
     log); the program start moved the motor (1→3: 15→46.9 W, no pause or beep, light
     unchanged; boost = `FanStage04`, 135.7 W; boost→2: 24.8 W).
   - **`FanOff`** (#93): the stage the enumeration names `FanOff` is sent as `DELETE
-    /ro/activeProgram` (the ⚠️ above, #386), under the same conditions (type `Hood`,
+    /ro/activeProgram`, under the same conditions (type `Hood`,
     enumerated `VentingLevel`, Venting program in the profile). On the DWK87FN60/03, with the
     reporter's patched build, the `/ro/values` write of `FanOff` from stage 2 left the fan
     running (one run, no bridge log; 22 s later HA still showed stage 2, 19.4 W; the response
@@ -254,8 +253,7 @@ provided the feature exists:
 ### Filter Reset Buttons
 `Cooking.Common.Command.Hood.{CarbonFilterReset,GreaseFilterReset,RegenerativeCarbonFilterReset,RegenerativeCarbonFilterLifeTimeReset}`
 
-**Start (Hob):** ⚠️ direct `POST /ro/selectedProgram` (`validate=false`); the standard start
-crashes with `NoneType.start` if nothing is preselected (#385). On-device confirmation is often required (#111/#261).
+**Start (hob):** `POST /ro/selectedProgram` ([`05-resilience.md`](05-resilience.md) FK-4 and §2).
 
 ---
 
@@ -265,7 +263,10 @@ crashes with `NoneType.start` if nothing is preselected (#385). On-device confir
 `Common.Status.Laundry.Reload` (ENUM) · `Common.Option.ProcessPhase` (ENUM) ·
 `Dryer.Option.ProcessPhase` (ENUM) · `Washer.Option.SpinSpeed` (ENUM) ·
 `Common.Option.LoadRecommendation` (WEIGHT/g→kg) ·
-`Washer.Status.IDos1FillLevel`/`IDos2FillLevel` (ENUM, diagnostic)
+`Washer.Status.IDos1FillLevel`/`IDos2FillLevel` (ENUM, disabled by default) ·
+`Washer.Status.{Detergent,Softener}.All.Consumed` (VOLUME/mL) ·
+`Washer.Status.ProcessingData.LaundryLoad` (WEIGHT/g→kg) ·
+`Washer.Status.ProcessingData.PeakFinalSpinSpeed` (rpm)
 
 ### Binary Sensors (PROBLEM/diagnostic; on=`{Present,Confirmed}` off=`{Off}`)
 `Dryer.Status.RefresherFillLevel` (on=`Poor`/off=`Filled`) · `Dryer.Event.CondensateContainerFull` ·
@@ -301,14 +302,12 @@ crashes with `NoneType.start` if nothing is preselected (#385). On-device confir
 ### Light
 `Common.Setting.DoorLightRing.Active` · `Common.Setting.DrumLight.Active`
 
-**Start/Delayed start:** ⚠️ delayed via **`BSH.Common.Option.FinishInRelative` (uid 551)** —
-**not** `StartInRelative` (#196). Writes often only succeed within the READWRITE window of
-`BSH.Common.Root.ActiveProgram` (uid 256, ~30 s cycle, #384). Correct message:
-`POST /ro/values [{551:delay},{256:programUID}]`.
+**Delayed start:** by `BSH.Common.Option.FinishInRelative`, not `StartInRelative`
+(`05-resilience.md` §2).
 
 ---
 
-## 6. Recommended MQTT Mapping for `go-homeconnect2mqtt`
+## 6. MQTT and discovery here
 
 ### 6.1 Topic Schema (dot notation → slash)
 
@@ -331,35 +330,24 @@ Before 0.15.0 it was `<mqtt_topic>/<device name>/<feature-path>/state` and
 published as their resolved member names (tokens); the localized labels live in the
 discovery payload only.
 
-### 6.2 Generic vs. Curated Approach
+### 6.2 What is published
 
-- **Generic (recommended, resilient):** for **every** entity from the DeviceDescription, a
-  state topic; for every writable one (`access ∈ {readwrite,writeonly}`), additionally a
-  set topic. This way no features are lost (structurally solving FK-8 "missing options").
-- **Enriched:** the catalogues above provide device_class, unit, sensible defaults and
-  the **appliance-specific start paths** (FK-4). Maintain these as an optional mapping table
-  (analogous to `registers.yaml`) — operator-patchable, without a rebuild.
+Every feature of the profile that has reported a value has a state topic, and
+every feature with `access` `readwrite` or `writeonly` takes a `set`.
+`mapping.yaml` adds to discovery only (§1b); the ways to start a program are in
+the code (FK-4).
 
-### 6.3 Home Assistant Discovery (optional)
+### 6.3 Home Assistant discovery
 
-One discovery payload per entity under `<hass_base_topic>/<platform>/<unique_id>/config`:
-```json
-{
-  "unique_id": "homeconnect_<haId>_<feature>",
-  "name": "<readable name>",
-  "state_topic": "<mqtt_topic>/status/<haId>/<feature-path>",
-  "value_template": "{{ value_json.val }}",
-  "command_topic": "<mqtt_topic>/set/<haId>/<feature-path>",   // writable only
-  "availability": [{"topic": "<mqtt_topic>/connected", …}, {"topic": "<mqtt_topic>/status/<haId>/online", …}],
-  "device_class": "<from catalogue>",
-  "unit_of_measurement": "<from catalogue>",
-  "options": ["..."],                                // select/enum
-  "device": {"identifiers":["homeconnect_<haId>"], "manufacturer":"<brand>",
-             "model":"<vib>", "name":"<device name>", "sw_version":"<swVersion>"}
-}
-```
-Platform choice follows the heuristic from §1. Birth/LWT handling
-(`<hass_base_topic>/status` → re-publish the discovery on "online").
+One document per appliance under
+`<HASS_BASE_TOPIC>/device/<node id>/config` describes all its entities. The
+node id, `unique_id` and the device identifiers are made from the configured
+name of the appliance; the topics have its `haId`. Each entity is available when
+both `<name>/connected` and the appliance's `online` say so. The document is
+published again when Home Assistant reports `online` on its status topic.
+
+`internal/hass/testdata/` has the entities of a made-up appliance as recorded
+for the tests.
 
 Home Assistant validates a discovery config strictly and discards the **whole**
 entity on a violation, so the payload is filtered against its platform before
@@ -379,10 +367,12 @@ publishing:
   HA's "no value" payload, which clears a select and unknowns a sensor. An
   empty payload would only be ignored, leaving the stale value in place.
 
-### 6.4 Write Semantics (Command Topics)
+### 6.4 Commands
 
-1. Receive value → normalize type/enum per `02-data-model.md` (float→int for #68,
-   enum name→raw value, case-insensitive).
-2. Check `access`/`available`/write window (FK-5).
-3. `POST /ro/values [{uid, value}]`; programs/commands per §3–§5 (appliance-specific paths, FK-4).
-4. On error code (400/501/541) → log, optionally retry; leave state unchanged.
+1. The topic gives the feature, or one of the two program controls.
+2. The value is converted: a label or member name to the number of the member, a
+   number to the range and step the appliance reported, a text to a flag.
+3. A program is started or stopped (FK-4); any other feature is written with
+   `POST /ro/values` once it is writable (FK-5).
+4. What cannot be done is logged with topic, payload and reason. The state
+   changes only when the appliance reports it.

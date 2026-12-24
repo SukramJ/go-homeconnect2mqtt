@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package homeconnect
 
@@ -39,11 +39,11 @@ func fakeAppliance(t *testing.T) (wsURL string) {
 			if typ != websocket.MessageBinary {
 				return
 			}
-			msg, err := sc.open(encryptDirection, data)
+			msg, err := sc.open(fromClient, data)
 			if err != nil {
 				return
 			}
-			reply, err := sc.seal(decryptDirection, []byte("echo:"+string(msg)))
+			reply, err := sc.seal(fromAppliance, []byte("echo:"+string(msg)))
 			if err != nil {
 				return
 			}

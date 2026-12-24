@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -29,9 +29,9 @@ import (
 
 // The device-document form, as an artefact.
 //
-// Step 4 proved go-hamqtt reproduces this bridge's 2 238 pinned per-entity
-// payloads byte for byte. This file carries that proof across to the form
-// that is actually published from now on, and it does it against the SAME
+// go-hamqtt reproduces this bridge's 2 238 pinned per-entity payloads byte for
+// byte (hamqtt_test.go). This file shows the same for the document, the form
+// that is published, and it does it against the SAME
 // five pinned files: the goldens are read, never regenerated, and the
 // update flags are not reachable from here.
 
@@ -67,8 +67,8 @@ func (r *bundleRecorder) written() int {
 	return len(r.bundles) + len(r.configs)
 }
 
-// TestTheDocumentsComponentsAreThePinnedPayloads carries step 4's
-// byte-equality proof onto the form this step publishes.
+// TestTheDocumentsComponentsArePinnedPayloads carries the
+// byte equality over to the document.
 //
 // A component inside a device document and the per-entity config of the
 // same entity differ in exactly two keys, and the whole value of this test
@@ -403,7 +403,7 @@ func TestAnEmptyDocumentIsWithheld(t *testing.T) {
 // TestABlockingDocumentIsWithheld. A document refused for a reason no
 // single component carries — here the origin block a device document
 // requires, which Home Assistant's DEVICE_DISCOVERY_SCHEMA refuses the whole
-// document for (components/mqtt/schemas.py:214-227) — is not published at
+// document for (components/mqtt/schemas.py:214-227 in 2026.10.0) — is not published at
 // all.
 //
 // The document is made blocking by a deliberately invalid document rather
@@ -578,7 +578,7 @@ func TestOmittingAComponentDoesNotRemoveIt(t *testing.T) {
 	legacy := publisher.EntityConfigTopic(goldenPrefix, string(was.Platform), full.NodeID, key)
 	if slices.Contains(publisher.SupersededTopics(goldenPrefix, omitted), legacy) {
 		t.Errorf("an omitted component still retracts %s — if this is now true, omission "+
-			"removes the entity and this finding is closed", legacy)
+			"removes the entity and this comment is wrong", legacy)
 	}
 
 	// Half two: the removal Home Assistant actually reads. The entry is
@@ -706,7 +706,7 @@ func TestCuratedOmissionsAreCountedAndSaidOutLoud(t *testing.T) {
 // schema refuses the component when it is set up. Two are findings Home
 // Assistant refuses the WHOLE document for: a platform outside
 // SUPPORTED_COMPONENTS and a missing unique_id
-// (components/mqtt/schemas.py:199-211). Containing those is what keeps the
+// (components/mqtt/schemas.py:199-211 in 2026.10.0). Containing those is what keeps the
 // rest of the appliance: the omission cures the document.
 func TestEveryComponentFindingIsContained(t *testing.T) {
 	cases := []struct {

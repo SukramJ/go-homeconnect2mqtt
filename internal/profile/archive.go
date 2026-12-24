@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package profile
 
@@ -44,8 +44,7 @@ func ValidHaID(s string) bool {
 }
 
 // Categorized onboarding errors (docs/03-profile-format.md §7). They are
-// sentinels callers can match with errors.Is to drive the manual-IP
-// escalation (FK-7).
+// sentinels callers can match with errors.Is.
 var (
 	ErrInvalidProfile        = errors.New("invalid_profile_file")
 	ErrParser                = errors.New("profile_file_parser_error")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package haplane
 
@@ -106,7 +106,7 @@ func statusVal(t *testing.T, payload []byte) any {
 	return obj.Val
 }
 
-// TestQoSTranslatesZeroToTheDeliberateSentinel is F9 at the one point the
+// TestQoSTranslatesZeroToTheDeliberateSentinel is QoS 0 at the one point the
 // two vocabularies meet.
 //
 // publisher.QoS(0) is QoSUnset, which every runtime type in that package
@@ -263,7 +263,7 @@ func TestPublishStatusDeduplicatesAnUnchangedVal(t *testing.T) {
 // TestAStatusPublishIntoTheCommandTreeIsRefused: the command tree is
 // `<name>/set/#`, stated to the state plane as its collision guard — which
 // before 0.15.0 could not be stated at all, because the old command filter
-// matched every state topic (F4).
+// matched every state topic.
 func TestAStatusPublishIntoTheCommandTreeIsRefused(t *testing.T) {
 	t.Parallel()
 	p, c := newPlane(t, 1)
@@ -484,8 +484,8 @@ func TestStatusTopicDisagreementIsRefused(t *testing.T) {
 }
 
 // TestBirthTopicIsTheRuntimesWhateverThePrefix: Home Assistant announces
-// its (re)start on `homeassistant/status` whatever the discovery prefix is
-// (go-hamqtt decision 72), and the plane reports the topic the runtime
+// its (re)start on `homeassistant/status` whatever the discovery prefix is,
+// and the plane reports the topic the runtime
 // itself watches, so the daemon's own birth subscription cannot disagree
 // with it. Before go-hamqtt v0.42.0 it was `<prefix>/status`, which under
 // a non-default HASS_BASE_TOPIC is a topic Home Assistant never publishes

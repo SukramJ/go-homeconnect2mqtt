@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package homeconnect
 
@@ -20,7 +20,8 @@ const (
 	ActionPost     Action = "POST"
 	ActionResponse Action = "RESPONSE"
 	ActionNotify   Action = "NOTIFY"
-	// ActionDelete clears the active program (hood fan-off, #386).
+	// ActionDelete clears the active program (hood fan-off,
+	// docs/05-resilience.md FK-4).
 	ActionDelete Action = "DELETE"
 )
 
@@ -42,8 +43,8 @@ type Message struct {
 }
 
 // rawMessage mirrors Message but keeps the numeric fields as raw JSON so
-// the defensive decoder can accept both numbers and quoted strings (some
-// appliances send sID/msgID/version as strings).
+// the decoder can accept both numbers and quoted strings for sID, msgID and
+// version.
 type rawMessage struct {
 	SID      json.RawMessage `json:"sID"`
 	MsgID    json.RawMessage `json:"msgID"`
@@ -71,13 +72,13 @@ func (m *Message) Encode() ([]byte, error) {
 }
 
 // DecodeMessage parses a wire frame defensively: numeric fields are
-// coerced via int(...), data is normalised to a list (a single object is
-// wrapped), and a malformed object payload is retried after the upstream
-// `]"`→`]` workaround.
+// read from a number or a quoted number, data is normalised to a list (a
+// single object is wrapped), and a frame or payload that is no JSON is tried
+// once more with every `]"` read as `]`.
 func DecodeMessage(b []byte) (*Message, error) {
 	var raw rawMessage
 	if err := json.Unmarshal(b, &raw); err != nil {
-		// Workaround for the known broken-object payload (docs/01 §5).
+		// A list sent with a stray quote after it (docs/01-protocol.md §5).
 		fixed := bytes.ReplaceAll(b, []byte(`]"`), []byte(`]`))
 		if err2 := json.Unmarshal(fixed, &raw); err2 != nil {
 			return nil, fmt.Errorf("homeconnect: decode message: %w", err)
@@ -113,7 +114,7 @@ func decodeData(raw json.RawMessage) ([]map[string]any, error) {
 	if err := json.Unmarshal(raw, &single); err == nil {
 		return []map[string]any{single}, nil
 	}
-	// Retry after the broken-object workaround.
+	// The same with the stray quote read away.
 	fixed := bytes.ReplaceAll(raw, []byte(`]"`), []byte(`]`))
 	if err := json.Unmarshal(fixed, &list); err == nil {
 		return list, nil

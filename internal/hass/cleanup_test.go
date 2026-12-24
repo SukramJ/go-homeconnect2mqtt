@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -36,8 +36,8 @@ func TestIsOwnConfig(t *testing.T) {
 	}{
 		{"ours, a sensor", `{` + avail + `"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/dw/X/state"}`, true},
 		{"ours, a button (no state_topic)", `{` + avail + `"unique_id":"homeconnect_dw_btn","command_topic":"homeconnect/dw/X/set"}`, true},
-		{"ours, a pre-F1 payload with the flat availability topic", `{"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/dw/X/state","availability_topic":"homeconnect/dw/availability"}`, true},
-		{"a SIBLING pre-F1 button, keyed only on the flat availability topic", `{"unique_id":"homeconnect_dw_btn","command_topic":"other/dw/X/set","availability_topic":"other/dw/availability"}`, false},
+		{"ours, an old payload with the flat availability topic", `{"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/dw/X/state","availability_topic":"homeconnect/dw/availability"}`, true},
+		{"a SIBLING old button, keyed only on the flat availability topic", `{"unique_id":"homeconnect_dw_btn","command_topic":"other/dw/X/set","availability_topic":"other/dw/availability"}`, false},
 		{"a SIBLING instance's sensor", `{` + sibAvail + `"unique_id":"homeconnect_dw_op","state_topic":"other/dw/X/state"}`, false},
 		{"a SIBLING instance's button — the one this rule used to claim", `{` + sibAvail + `"unique_id":"homeconnect_dw_btn","command_topic":"other/dw/X/set"}`, false},
 		{"foreign unique_id", `{"unique_id":"zigbee2mqtt_x","state_topic":"zigbee2mqtt/x"}`, false},
@@ -59,7 +59,7 @@ func TestIsOwnConfig(t *testing.T) {
 		// readily as the one rooted at `homeconnect`, so it proves
 		// nothing on its own. No config this daemon has ever published is
 		// in that position — every one carries the availability list
-		// (since F1) or the flat availability topic (before it).
+		// (since both levels are declared) or the flat availability topic (before it).
 		{"state_topic alone, unattributable — it is under our root AND under a nested sibling's", `{"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/dw/X/state"}`, false},
 		{"state_topic alone, the sibling's", `{"unique_id":"homeconnect_dw_op","state_topic":"other/dw/X/state"}`, false},
 		{"state_topic plus our anchor", `{` + avail + `"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/dw/X/state"}`, true},
@@ -78,7 +78,7 @@ func TestIsOwnConfig(t *testing.T) {
 		// carries one level more than ours can.
 		{"a NESTED sibling's sensor", `{` + nestedAvail + `"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/kitchen/dw/X/state"}`, false},
 		{"a NESTED sibling's button", `{` + nestedAvail + `"unique_id":"homeconnect_dw_btn","command_topic":"homeconnect/kitchen/dw/X/set"}`, false},
-		{"a NESTED sibling's pre-F1 payload, keyed on its flat availability topic", `{"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/kitchen/dw/X/state","availability_topic":"homeconnect/kitchen/dw/availability"}`, false},
+		{"a NESTED sibling's old payload, keyed on its flat availability topic", `{"unique_id":"homeconnect_dw_op","state_topic":"homeconnect/kitchen/dw/X/state","availability_topic":"homeconnect/kitchen/dw/availability"}`, false},
 		{"a NESTED sibling's status topic is not ours, though it starts with our root", `{"unique_id":"homeconnect_dw_op","availability_topic":"homeconnect/kitchen/status"}`, false},
 		// The other direction of the same nesting, asserted separately
 		// because the break was ASYMMETRIC: the inner instance always
@@ -203,13 +203,12 @@ func TestPublishDeviceReturnsTopics(t *testing.T) {
 //   - `t.NodeID == ""` and `t.ObjectID == ""` are subsumed by the node
 //     scope. The node-id-less forms parse with an empty NodeID, and the
 //     scope is a set of slugified device names, which profile's
-//     validateDeviceName (since F2) refuses to let be empty — so
+//     validateDeviceName refuses to let be empty — so
 //     nodes[""] can never be true.
 //
 // They are kept because each states an intent the next one does not, and
-// because `t.Bundle` stops being redundant the day this daemon publishes
-// a device document: step 6 does exactly that, and the line has to be
-// revisited deliberately rather than found by a failing test.
+// because `t.Bundle` keeps the device document, which this daemon publishes,
+// out of the pass.
 func TestOwnsGuardsAreSubsumedByTheNodeScope(t *testing.T) {
 	t.Parallel()
 	bundle, ok := publisher.ParseConfigTopic("homeassistant", "homeassistant/device/geschirrspuler/config")
@@ -233,6 +232,6 @@ func TestOwnsGuardsAreSubsumedByTheNodeScope(t *testing.T) {
 	d := newDisc()
 	if d.OwnsConfigTopic("")(publisher.ConfigTopic{Platform: "sensor", ObjectID: "x"}) {
 		t.Error("a device name that slugifies to empty entered the node scope; " +
-			"profile.validateDeviceName is supposed to make that unreachable (F2)")
+			"profile.validateDeviceName is supposed to make that unreachable")
 	}
 }

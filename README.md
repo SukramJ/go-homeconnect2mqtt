@@ -5,15 +5,12 @@
 A local, cloud-free bridge from **Home Connect** appliances (Bosch / Siemens /
 Gaggenau / Neff) to **MQTT**, with optional **Home Assistant** discovery.
 
-Every Home Connect appliance runs a local WebSocket server on the LAN. This
-daemon connects to it directly — no Home Connect cloud, no OAuth in normal
-operation — mirrors the appliance state to MQTT and applies write commands.
+The Home Connect appliances this project is used with run a WebSocket server on
+the LAN. This daemon connects to it directly — no Home Connect cloud, no OAuth
+in normal operation — mirrors the appliance state to MQTT and applies write
+commands.
 Encryption keys and the device description come once from the *Home Connect
 Profile Downloader* (openHAB target format); after that everything is local.
-
-> Status: under active initial development. See
-> [`docs/09-implementation-plan.md`](docs/09-implementation-plan.md) for the
-> phased plan and progress tracker.
 
 ## Highlights
 
@@ -23,8 +20,8 @@ Profile Downloader* (openHAB target format); after that everything is local.
   state reset on HMAC desync, per-device and per-entity isolation, "offline is
   not an error". See [`docs/05-resilience.md`](docs/05-resilience.md).
 - **Generic MQTT mapping.** Every device feature is exposed, not a curated
-  allowlist; an optional `mapping.yaml` enriches features with device classes,
-  units and device-specific program-start paths.
+  allowlist; an optional `mapping.yaml` adds names, device classes, units and
+  categories for Home Assistant.
 - **Optional Home Assistant discovery** and an optional web UI (off by default):
   the shared [go-bridgeui](https://github.com/SukramJ/go-bridgeui) dashboard —
   appliance state, programs, settings, and the features Home Assistant can
@@ -64,7 +61,7 @@ broker, publishes discovery, and surfaces the diagnostic web UI via Ingress.
 See [`addon/README.md`](addon/README.md) and [`addon/DOCS.md`](addon/DOCS.md).
 
 Your appliance profiles and keys are **operator-specific and never baked into
-the image** (the published image is generic: binaries + `mapping.yaml` only). On
+the image**. On
 first start the add-on creates a **`/share/homeconnect/`** drop folder — copy
 your profile ZIP (or pre-parsed `<haId>.json` files) there and point the
 `profile_zip`/`description` options at it. Keys (`psk64`/`iv64`) are supplied via
@@ -200,11 +197,10 @@ filled in.
 **The instance name.** `MQTT_TOPIC` is the only thing that keeps two
 instances on one broker apart, and nothing checks it: two instances with the
 same name write the same topics and overwrite each other's `connected` and
-`info`. Give each instance its own name. Note also that the default,
-`homeconnect`, is the default instance name of hobbyquaker's Node.js adapter
-`homeconnect2mqtt` as well — running both on one broker needs one of them
-renamed. The name is one topic level: since 0.15.0 a `MQTT_TOPIC` containing
-`/`, `+` or `#` is refused at start.
+`info`. Give each instance its own name. The same holds for another program
+on the broker that uses the name; the default here is `homeconnect`. The name
+is one topic level: since 0.15.0 a `MQTT_TOPIC` containing `/`, `+` or `#` is
+refused at start.
 
 ### Migrating from 0.14.x
 
@@ -304,7 +300,8 @@ Assistant add-on always uses.
 
 **A component this daemon stops publishing is removed.** Narrowing what is
 published — excluding a feature in `mapping.yaml`, switching `HASS_DISCOVERY`
-from `full` to `curated` (510 of 687 components per appliance), or replacing
+from `full` to `curated` (510 of 687 components on the made-up test
+appliance that has every feature of `mapping.yaml`), or replacing
 an appliance's description file — deletes those entities from Home Assistant,
 together with their recorder history and anything that references them.
 
@@ -393,18 +390,13 @@ data model, profile format, device feature catalogue, resilience analysis,
 architecture and the optional web API contract. Start with
 [`docs/README.md`](docs/README.md).
 
-## Acknowledgements & licensing
+## Sources and notices
 
-This is a standalone Go application of mixed lineage: a **clean-room
-reimplementation** of the local Home Connect protocol (from the specification in
-[`docs/`](docs/)), the Home Assistant integration **concepts** reimplemented in
-Go, built on the reusable infrastructure of the sister project `go-mtec2mqtt`.
-Full attribution, third-party licenses and the clean-room statement are in
-[`NOTICE.md`](NOTICE.md).
-
-> Note: the upstream `chris-mc1/homeconnect_websocket` reference has **no license**
-> (all rights reserved); therefore no code from it is copied or ported — see
-> `NOTICE.md`.
+What is known of the local protocol, and from where, is in
+[`docs/01-protocol.md`](docs/01-protocol.md);
+[`docs/provenance.md`](docs/provenance.md) has the rules for stating a fact and
+for what a file says of its origin. [`NOTICE.md`](NOTICE.md) lists the projects
+this one has portions of, with their licences.
 
 ## Development
 

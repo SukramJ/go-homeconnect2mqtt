@@ -9,17 +9,16 @@ Gaggenau / Neff) to MQTT, with optional Home Assistant discovery. It is a
 sister project of `go-mtec2mqtt`: same structure, conventions and
 resilience philosophy. The full knowledge base lives in `docs/` (protocol,
 data model, profile format, device mapping, resilience, architecture, web
-API) and the phased implementation plan is `docs/09-implementation-plan.md`.
+API).
 
 ## Language & identity
 
 - **Project language is English**: all code, comments, identifiers, docs
   authored for the project, commit messages and the README are in English.
-  (The `docs/01`–`docs/09` research corpus is the German source material we
-  port from; new artefacts are English.)
-- Code is authored under the `SukramJ` handle; keep the existing
-  `SPDX-License-Identifier: MIT` + `Copyright (C) 2026 SukramJ` headers
-  (MQTT files carry the upstream `OpenCCU-Loom authors` header — preserve it).
+- A file opens with `SPDX-License-Identifier: MIT` and
+  `Copyright (C) 2026 The go-homeconnect2mqtt Authors.` (`AUTHORS`); one with a
+  portion of another project names it on that line. `docs/provenance.md` has the
+  rules, `NOTICE.md` the works, `go test ./script/headercheck` the check.
 
 ## Which model does which work
 
@@ -43,9 +42,9 @@ Implementation defaults to Opus.
 | --- | --- |
 | **Coordination** of a slice: starting agents, integrating, guards, pull requests, status | **Opus**, in a fresh session per slice (the state is in the notes and the memory, never in a long context) |
 | **Planning and decisions:** the slice plan; the decision briefs for the owner, design reviews and audits; *which* guard gets built and its bite line; the verdict where the protocol spec in `docs/`, a recorded profile and go-hamqtt contradict each other | **Fable**, as a targeted agent |
-| **Reading the reference and judging:** what the Home Connect protocol spec in `docs/` states (cited as `docs/NN-*.md §`; clean room — never third-party source), what Home Assistant discovery expects through go-hamqtt at its tag, and what this repo's own code does (who calls, who consumes) — for `docs/`, `changelog.md` and every comment or docstring that names a Home Connect protocol or Home Assistant discovery behaviour, a caller or a consumer; the adversarial read of the `hunt` agent | **Fable** gives the verdict with the lines as a short fact note; **Opus** writes the entry or the comment in the file's form; **Fable** reads the finished text once against its note. Every reference statement comes from Fable |
-| **Implementation**, also on the paths [Sub-Agent Delegation](#sub-agent-delegation) keeps out of an agent's hands (the clean-room boundary, appliance credentials and the profile redaction in `internal/config/` and `internal/profile/redact.go`, the TLS-PSK path behind `make build-tlspsk`, the topic layout); an appliance feature; tests; changelog and docs; rebases and merge conflicts | **Opus** (the `impl` default; also what fast mode runs on) — with the Fable read of the next row before it merges where it touches one of those paths or mirrors the protocol spec |
-| **Review** of a slice's pull request | **Opus** does the code review — correctness, concurrency, error paths, tests, the fixed report shape. **Fable** reads on top, bounded: behaviour against the protocol spec in `docs/` (clean room — never third-party source) and go-hamqtt at its tag, the paths of the row above, and every finding of high or medium severity for confirmation before it reaches an implementer |
+| **Reading the reference and judging:** what the Home Connect protocol spec in `docs/` states (cited as `docs/NN-*.md §`), what Home Assistant discovery expects through go-hamqtt at its tag, and what this repo's own code does (who calls, who consumes) — for `docs/`, `changelog.md` and every comment or docstring that names a Home Connect protocol or Home Assistant discovery behaviour, a caller or a consumer; the adversarial read of the `hunt` agent | **Fable** gives the verdict with the lines as a short fact note; **Opus** writes the entry or the comment in the file's form; **Fable** reads the finished text once against its note. Every reference statement comes from Fable |
+| **Implementation**, also on the paths [Sub-Agent Delegation](#sub-agent-delegation) keeps out of an agent's hands (the provenance rules, appliance credentials and the profile redaction in `internal/config/` and `internal/profile/redact.go`, the TLS-PSK path behind `make build-tlspsk`, the topic layout); an appliance feature; tests; changelog and docs; rebases and merge conflicts | **Opus** (the `impl` default; also what fast mode runs on) — with the Fable read of the next row before it merges where it touches one of those paths or mirrors the protocol spec |
+| **Review** of a slice's pull request | **Opus** does the code review — correctness, concurrency, error paths, tests, the fixed report shape. **Fable** reads on top, bounded: behaviour against the protocol spec in `docs/` and go-hamqtt at its tag, the paths of the row above, and every finding of high or medium severity for confirmation before it reaches an implementer |
 | **Citations** | **Opus** checks every range (the `docs/NN-*.md §` section, the file, the lines, the construct the sentence names). **Fable** reads every citation that is the reason for behaviour (`// per docs/01-protocol.md §3.3`), every doubtful one and a sample of the rest |
 | Work a test or generator checks immediately: `make fmt`, `make addon-changelog`, a table case; search and first reading of a tree whose result a stronger model or the owner reads again | **Sonnet** (the `guard` default; `impl` with `model: "sonnet"`) |
 | Mechanical inventories whose answer is a list the caller can re-grep: which files reference X, which links are dead, which entries lack a counterpart | **Haiku** (`sweep` default) |
@@ -70,8 +69,8 @@ coordinator as a plan or a fact note. It still does not own typing.
 **Delegate what a gate can prove; keep what only a reader can accept.**
 Delegate freely: table cases, fakes, scaffolding, fixture updates, doc and
 link cleanups, version bumps across the changelog set, inventories and grep
-sweeps. Never delegate to an agent: the clean-room boundary (no third-party
-source), credential handling and redaction, the TLS-PSK path, the topic
+sweeps. Never delegate to an agent: what is taken from another
+project (`docs/provenance.md`), credential handling and redaction, the TLS-PSK path, the topic
 layout — those are implemented in the coordinating session, and the stop
 conditions of `.claude/agents/impl.md` keep them out; *which* guard gets
 built is Fable's. Locating is delegable; reading is not.
@@ -203,21 +202,22 @@ doubling.
   cgo path, kept behind a separate build target). Tests run with
   `CGO_ENABLED=1 go test -race`.
 - **Do not `go:embed` operator assets** (`devices.yaml` / `mapping.yaml` are
-  operator-patchable and shipped next to the binary). The web SPA is the one
-  embed exception.
+  operator-patchable and shipped next to the binary). The one embed
+  here is the labels of the web UI (`internal/web/i18n`); the UI itself is
+  embedded by go-bridgeui.
 - **Direct commits to `main` are blocked** via `.githooks/pre-commit`
   (`make setup`/`make hooks`); use a feature branch + PR.
-- **Every file** starts with `// SPDX-License-Identifier: MIT` + copyright.
 - **Wrap errors** (`errors.Is`/`errors.As`), never compare. **Lenient
   loading**: skip + log instead of fatal. Structured `slog` with context
   keys (`device`, `resource`, `code`, `err`).
 - **Redaction is mandatory**: never log or publish `psk`/`iv`/`serialNumber`/
   `mac`/`shipSki`/`deviceID`.
 - **Tests**: narrow interfaces + injected fakes (stub one collaborator per
-  test), a fixed clock via `Deps.Now`, table-driven cases. High coverage is
+  test), `testing/synctest` where time matters, table-driven cases. High coverage is
   a project goal — every package ships meaningful tests.
-- This is a clean-room implementation: cite the protocol **spec** in
-  comments (e.g. `// per docs/01-protocol.md §3.3`), never third-party source.
+- Protocol behaviour is cited by the section of the page that states it (e.g.
+  `// per docs/01-protocol.md §3.3`); where a fact comes from is said there
+  (`docs/provenance.md`).
 - **Resilience contract**: "publish what you can, retry next tick" — a
   read/publish error is logged and the loop continues; only `ctx` cancel
   stops a worker. Per-device and per-entity isolation (see
@@ -241,6 +241,6 @@ make setup        # install tooling + git hooks
 make build        # build both binaries into bin/
 make test         # go test -race ./...
 make test-cover   # tests + coverage summary
-make check        # vet + fmt-check + lint + test (the PR gate)
+make check        # vet, fmt-check, lint, addon-changelog-check, test (the PR gate)
 make run          # run the daemon against ./config.yaml + ./devices.yaml
 ```

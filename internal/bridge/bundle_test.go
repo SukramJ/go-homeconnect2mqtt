@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -161,8 +161,7 @@ func TestTheMigrationRetractsEveryPerEntityConfigBeforeTheDocument(t *testing.T)
 // expired part-way through 687 retractions. A sweep that ran there would
 // find every per-entity config of the previous release owned and unclaimed
 // and clear the lot, with nothing published in their place. go-mtec2mqtt
-// shipped this guard asking whether the document had been BUILT while its
-// log line said "published" (its PR #54, finding F3).
+// once asked here whether the document had been BUILT (go-mtec2mqtt#54).
 //
 // The evidence read is the SUBSCRIBE list, not the live handler map: the
 // snapshot window unsubscribes on the way out, so a pin on the map cannot
@@ -226,16 +225,13 @@ func TestTheSweepRunsWhenTheDocumentWasPublished(t *testing.T) {
 // topic that now holds a whole appliance out of the daemon's own delete pass.
 //
 // hass.Discovery.OwnsConfigTopic declines the device-document form. That
-// line was written when this daemon published no document at all and the
-// step-5 notes flagged it as "not a guard to delete on sight"; this step is
-// where it becomes load-bearing in the other direction, and the decision is
-// to KEEP it.
+// line is older than the document and is kept on purpose.
 //
 // The document is now the single retained topic that holds every entity of
 // an appliance. Widening the predicate to reach it would put it inside the
 // judgement of a pass whose whole job is to delete what nothing claims —
 // and hass.Discovery.IsOwnConfig, the payload check that keeps a SIBLING
-// INSTANCE's configs safe (F8), reads a top-level `unique_id` and
+// INSTANCE's configs safe, reads a top-level `unique_id` and
 // `state_topic` that a device document does not have, so a widened
 // predicate would not be narrowed again by it. The document is claimed by
 // Declared() as well, so this is the second of two locks; the test drives
@@ -278,8 +274,8 @@ func TestTheSweepNeverOffersTheDocumentItJustPublished(t *testing.T) {
 // fires when an APPLIANCE connects, the birth handler when HOME ASSISTANT
 // restarts, and a broker reconnect is neither. A broker that came back
 // without its retained store therefore kept the whole fleet missing until
-// the daemon itself was restarted — go-mtec2mqtt's finding F2, and with one
-// document per appliance it is the whole fleet rather than a few entities.
+// the daemon itself was restarted — with one
+// document per appliance that is the whole fleet rather than a few entities.
 func TestPublishOnlineRepublishesEveryAppliancesDocument(t *testing.T) {
 	shortWindow(t)
 	b, dev, _, rec := pinBridge(t)
@@ -589,7 +585,7 @@ func TestTheDeviceAvailabilityPayloadsAreTheOnesEveryConfigDeclares(t *testing.T
 // and it is the only one that goes out at all on a graceful stop — a clean
 // DISCONNECT suppresses the Last Will. Two things in this daemon publish
 // discovery asynchronously and outlive the call that started them: the Home
-// Assistant birth handler, and the (re)connect republish this step added.
+// Assistant birth handler, and the (re)connect republish.
 // Either landing after the offline marker writes "online"-era configs to a
 // broker this daemon has already told Home Assistant it left.
 //
@@ -905,7 +901,7 @@ func TestTheBirthHandlerAndTheReconnectHookShareOnePass(t *testing.T) {
 //
 // publishDiscovery tests the same flag, so removing it from
 // republishDiscovery alone changes no published byte and survived the
-// suite — a third unnamed masking pair of the M6/M7 shape. The two are NOT
+// suite — each check hides the absence of the other. The two are NOT
 // equivalent, though, and the difference is ORDER: republishDiscovery
 // reads the flag BEFORE it waits on `started`, and publishDiscovery can
 // only read it after. A shutdown that arrives before Run has finished the

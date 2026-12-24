@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 //go:build tlspsk
 
@@ -8,10 +8,12 @@
 // so this lives behind the cgo `tlspsk` build tag and overrides
 // tlsPSKConnect at init (see socket_tls.go and docs/01-protocol.md §4).
 //
-// Per spec §4: TLS 1.2 only, PSK cipher suites, no server certificate, empty
+// As docs/01-protocol.md §4 describes: TLS 1.2 only, PSK cipher suites, no server certificate, empty
 // PSK identity, the psk returned verbatim. The appliance negotiates an
-// ECDHE-PSK suite (verified: ECDHE-PSK-CHACHA20-POLY1305). OpenSSL 3 hides
-// these behind security level 0.
+// ECDHE-PSK suite (verified: ECDHE-PSK-CHACHA20-POLY1305). The context
+// runs at security level 0, which offers more PSK suites than OpenSSL's default
+// level; the one above is offered at the default level too, and whether an
+// appliance needs any of the others is not known.
 //
 // OpenSSL is driven through memory BIOs so the surrounding net.Conn (the TCP
 // socket) keeps full deadline/context support; the SSL object itself is
@@ -33,7 +35,7 @@ typedef struct { unsigned char* psk; int len; } psk_ctx;
 
 static int g_psk_idx = -1;
 
-// Per spec §4: empty identity, psk returned verbatim. The psk is read from
+// docs/01-protocol.md §4: empty identity, psk returned verbatim. The psk is read from
 // per-SSL ex_data (C-owned memory; never a Go pointer held by C).
 static unsigned int hc_psk_client_cb(SSL* ssl, const char* hint,
         char* identity, unsigned int max_id,

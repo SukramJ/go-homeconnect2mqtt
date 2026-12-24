@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -464,10 +464,8 @@ func (b *Bridge) setDeviceConnected(d *Device, connected bool) {
 // completely ordinary outcome — an open circuit breaker, a broker that
 // refuses the packet size, a context that expired mid-retraction — and a
 // sweep that ran there would clear every per-entity config the previous
-// release published and put nothing in their place. go-mtec2mqtt shipped
-// exactly that guard testing the wrong value, logging "no device document
-// was published" while asking whether one had been built (its PR #54,
-// finding F3).
+// release published and put nothing in their place. go-mtec2mqtt
+// once asked here whether a document had been built (go-mtec2mqtt#54).
 //
 // The test is publisher.Runtime's own claim set rather than a bool this
 // package keeps, because that is the record the retraction pass already

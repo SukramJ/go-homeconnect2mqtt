@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 # Home Assistant add-on Dockerfile.
 #
 # Multi-stage build: compile the Go binaries, then land them on a Home Assistant
@@ -64,7 +65,8 @@ RUN apk add --no-cache libssl3 libcrypto3
 COPY --from=builder /out/homeconnect2mqtt /usr/bin/homeconnect2mqtt
 COPY --from=builder /out/hc-util /usr/bin/hc-util
 # Optional enrichment catalogue resolved from the WORKDIR (--mapping default).
-COPY --from=builder /src/mapping.yaml /app/mapping.yaml
+COPY --from=builder /src/mapping.yaml /src/LICENSE /src/NOTICE.md /app/
+COPY --from=builder /src/licenses /app/licenses
 
 WORKDIR /app
 
@@ -75,8 +77,8 @@ RUN chmod +x /run.sh
 # Diagnostic web UI served through Ingress.
 EXPOSE 8080
 
-# Add-on image labels (BUILD_ARCH / BUILD_VERSION injected by the Supervisor
-# build; defaults keep manual builds from failing).
+# Add-on image labels (BUILD_ARCH / BUILD_VERSION are set by
+# .github/workflows/addon-image.yml; the defaults are for a build by hand).
 ARG BUILD_ARCH=amd64
 ARG BUILD_VERSION=0.24.0
 LABEL \

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Command hc-util is the operator CLI: parse a Home Connect profile
-// archive, dump a device's feature list and run a connection test. The
-// subcommands are implemented across later phases; this file owns the
-// top-level dispatch.
+// archive, dump a device's feature list and run a connection test. This
+// file has the dispatch, commands.go the subcommands.
 package main
 
 import (

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package hass
 
@@ -146,8 +146,8 @@ func checkRepointed(t *testing.T, device string, w, g goldenRow) {
 	}
 }
 
-// TestHamqttReproducesEveryPinnedPayloadOutsideTheConvention is ADR 0070
-// phase 7 step 4's decisive experiment, carried through the 0.15.0 move.
+// TestHamqttReproducesEveryPinnedPayloadOutsideTheConvention holds
+// the go-hamqtt rendering to the pinned payloads.
 //
 // It renders all four pinned configurations through go-hamqtt and compares
 // the result against internal/hass/testdata/*.json: the bytes the
@@ -230,7 +230,7 @@ func TestHamqttReproducesTheIdentityPlane(t *testing.T) {
 
 // TestHamqttLayoutAgreesWithTheDaemonsOwnBuilders compares the go-hamqtt
 // Layout against internal/layout builder against builder, never through a
-// file. It is the step-4 counterpart of TestStateTopicBuildersAgree (F3):
+// file. It is the counterpart of TestStateTopicBuildersAgree:
 // a golden regeneration cannot make it pass, and it fails on a change to
 // either side alone.
 func TestHamqttLayoutAgreesWithTheDaemonsOwnBuilders(t *testing.T) {
@@ -333,8 +333,8 @@ func TestHamqttLayoutIgnoresAddressChannelAndBucket(t *testing.T) {
 	}
 }
 
-// TestHamqttTopicFormIsTheFiveSegmentNodeIDForm settles the fact step 6
-// turns on, with evidence rather than by reading the source.
+// TestHamqttTopicFormIsTheFiveSegmentNodeIDForm shows which of
+// go-hamqtt's topic forms the retraction has to name.
 //
 // This bridge publishes <prefix>/<platform>/<node_id>/<object_id>/config —
 // five segments, node id present — which is go-hamqtt's DEFAULT legacy form,
@@ -404,13 +404,12 @@ func TestHamqttTopicFormIsTheFiveSegmentNodeIDForm(t *testing.T) {
 			"not distinguishable here and the verdict is not safe", len(pinned)-wrongForm)
 	}
 	t.Logf("VERDICT: all %d pinned config topics are the five-segment node-id form. "+
-		"Step 6 must use go-hamqtt's DEFAULT (publisher.LegacyTopicWithNodeID) and pass no "+
+		"The retraction uses go-hamqtt's DEFAULT (publisher.LegacyTopicWithNodeID) and passes no "+
 		"forms argument to SupersededTopics; LegacyTopicByUniqueID — what both sibling "+
 		"bridges needed — reproduces none of the %d.", matched, len(pinned))
 }
 
-// f13RefusedOverrides is finding F13, discovered by step 4 and FIXED here:
-// the shipped mapping.yaml assigns thirteen features a device_class drawn
+// refusedOverrides: the shipped mapping.yaml assigns thirteen features a device_class drawn
 // from Home Assistant's BINARY_SENSOR vocabulary, and eleven of them land on
 // the `sensor` platform, where Home Assistant declares no such class and
 // discarded the entity whole — silently, during schema validation, with
@@ -440,7 +439,7 @@ func TestHamqttTopicFormIsTheFiveSegmentNodeIDForm(t *testing.T) {
 // numeric class on an enumeration refuses every state. 0.15.2 resolves it to
 // `enum` with its options; TestANumericOverrideOnAnEnumSensorFallsBackToEnum
 // pins it.
-var f13RefusedOverrides = map[string]string{
+var refusedOverrides = map[string]string{
 	"bsh_common_status_batterychargingstate":           "battery_charging",
 	"bsh_common_status_chargingconnection":             "plug",
 	"refrigeration_common_status_door_bottlecooler":    "door",
@@ -455,13 +454,10 @@ var f13RefusedOverrides = map[string]string{
 }
 
 // TestHamqttPayloadsPassDiscoveryValidate runs every rendered per-entity
-// body through the library's schema validator — the question neither sibling
-// bridge had ever asked of its own output, and the one that turned up F13.
+// body through the library's schema validator.
 //
-// Step 4 recorded 11 of 687 refused in each of the three enriched
-// configurations and 0 of 687 in the unenriched one. This step is the reason
-// that number is now ZERO everywhere: 687 of 687 accepted, in all four
-// configurations. Nothing may be refused, and the count is asserted rather
+// 687 of 687 are accepted in all four configurations. Before the enrichment
+// step refused classes, 11 were not in the three enriched ones. Nothing may be refused, and the count is asserted rather
 // than merely the absence of errors, so a configuration that silently stops
 // rendering entities cannot pass this.
 func TestHamqttPayloadsPassDiscoveryValidate(t *testing.T) {
@@ -501,8 +497,7 @@ func TestHamqttPayloadsPassDiscoveryValidate(t *testing.T) {
 				}
 				refused++
 				t.Errorf("%s is refused by discovery.Validate: %v\n"+
-					"F13 is fixed; a refusal here is a NEW defect, and at ADR 0070 step 6 it "+
-					"costs the device every one of its %d entities, not this one.", r.Topic, err, len(rows))
+					"A refusal is a defect: Home Assistant would not create the entity.", r.Topic, err)
 			}
 			if refused != 0 {
 				t.Errorf("%d of %d payloads refused, want 0", refused, len(rows))
@@ -534,8 +529,8 @@ func TestEveryRefusedOverrideIsDroppedAndNothingElseMoves(t *testing.T) {
 		if dc != "" && !deviceClassAllowed(platform, dc) {
 			t.Errorf("%s still carries device_class %q, which %s does not declare", r.Topic, dc, platform)
 		}
-		refusedClass, isF13 := f13RefusedOverrides[key]
-		if !isF13 {
+		refusedClass, isRefused := refusedOverrides[key]
+		if !isRefused {
 			continue
 		}
 		seen[key] = true
@@ -543,7 +538,7 @@ func TestEveryRefusedOverrideIsDroppedAndNothingElseMoves(t *testing.T) {
 			t.Errorf("%s still carries the refused device_class %q", r.Topic, dc)
 		}
 		if platform != platformSensor {
-			t.Errorf("%s moved to platform %q — F13's fix must not move an entity between "+
+			t.Errorf("%s moved to platform %q — the refusal must not move an entity between "+
 				"platforms; unique_id and identifiers have no migration path", r.Topic, platform)
 		}
 		if r.Payload["unique_id"] != "homeconnect_dishwasher_"+key {
@@ -556,15 +551,15 @@ func TestEveryRefusedOverrideIsDroppedAndNothingElseMoves(t *testing.T) {
 			}
 			opts, ok := r.Payload["options"].([]any)
 			if !ok || len(opts) != 3 {
-				t.Errorf("%s: options %v, want the three enum values back (the F13 rider)", r.Topic, r.Payload["options"])
+				t.Errorf("%s: options %v, want the three enum values back (they went with the class)", r.Topic, r.Payload["options"])
 			}
 		} else if dc != "" {
 			t.Errorf("%s: device_class %q, want none — the heuristic derives none here", r.Topic, dc)
 		}
 	}
-	if len(seen) != len(f13RefusedOverrides) {
+	if len(seen) != len(refusedOverrides) {
 		t.Errorf("observed %d of the %d refused overrides; the fixture no longer reaches them all",
-			len(seen), len(f13RefusedOverrides))
+			len(seen), len(refusedOverrides))
 	}
 }
 
@@ -577,7 +572,7 @@ func TestEveryRefusedOverrideIsDroppedAndNothingElseMoves(t *testing.T) {
 // this test called that "the only legal resolution". It was not: a
 // `battery` sensor is numeric to Home Assistant, which raises "has the
 // non-numeric value" on every state an enumeration publishes
-// (sensor/__init__.py:719-745). The entity existed and never showed a
+// (sensor/__init__.py:719-745 in 2026.10.0). The entity existed and never showed a
 // value. TestEveryTemplateRendersAStateItsPlatformAccepts in internal/bridge
 // is what found it. The legal resolution is the enumeration's own: device
 // class `enum`, with its options.
@@ -620,7 +615,7 @@ func mustJSON(t *testing.T, v any) []byte {
 	return b
 }
 
-// catalogueClassesInvalidPerPlatform is F13's FULL extent, measured at the
+// catalogueClassesInvalidPerPlatform is the same measured at the
 // source rather than at the fixture: for every platform this bridge can
 // classify a feature onto, the catalogued (feature, device_class) pairs that
 // Home Assistant's schema for that platform refuses.
@@ -631,11 +626,11 @@ func mustJSON(t *testing.T, v any) []byte {
 // legal, and an enumeration or a string becomes a sensor, where it is not —
 // so the fixture's eleven is a sample and these numbers are the bound.
 //
-// Two of the six platforms were never the finding's subject and are listed
+// Three of the six platforms had right tables before and are listed
 // because they are the reason the structural fix is safe: the old
 // hand-maintained sets for binary_sensor, switch and button were EXACTLY Home
 // Assistant's, so replacing them with go-ha-catalog's tables moves nothing
-// there. The two that moved are sensor (`return true`, i.e. 13 refusals
+// there. The tables that moved are sensor (`return true`, i.e. 13 refusals
 // waiting) and number (`dc != "enum"`, i.e. 18 at the time).
 //
 // 0.15.1 took `timestamp` off BSH.Common.Option.RemainingProgramTime (the
@@ -651,10 +646,10 @@ var catalogueClassesInvalidPerPlatform = map[string]int{
 	platformButton:       34,
 }
 
-// f13CatalogueRows is the sensor row of the table above, by feature name.
-// These thirteen are the whole of F13 over the shipped catalogue; the
+// refusedCatalogueRows is the sensor row of the table above, by feature name.
+// These thirteen are all of the shipped catalogue; the
 // fixture reaches eleven of them.
-var f13CatalogueRows = map[string]string{
+var refusedCatalogueRows = map[string]string{
 	"BSH.Common.Appliance.Connected":                   "connectivity",
 	"BSH.Common.Status.BatteryChargingState":           "battery_charging",
 	"BSH.Common.Status.ChargingConnection":             "plug",
@@ -670,7 +665,7 @@ var f13CatalogueRows = map[string]string{
 	"Refrigeration.Common.Status.Door.WineCompartment": "door",
 }
 
-// TestCatalogueDeviceClassesAgainstEveryPlatform measures F13 at its source,
+// TestCatalogueDeviceClassesAgainstEveryPlatform measures the classes at their source,
 // independently of the pin fixture: the shipped mapping.yaml against
 // go-ha-catalog's own per-platform device-class tables, for every platform
 // classify can produce.
@@ -698,35 +693,35 @@ func TestCatalogueDeviceClassesAgainstEveryPlatform(t *testing.T) {
 		t.Errorf("mapping.yaml carries %d device_class entries reachable from the pin, want 34", len(catalogued))
 	}
 
-	// The two F13 literals must agree with the catalogue and with each other.
-	// f13RefusedOverrides is keyed by entity key and f13CatalogueRows by
+	// The two literals must agree with the catalogue and with each other.
+	// refusedOverrides is keyed by entity key and refusedCatalogueRows by
 	// feature name; without this, a wrong class in either is invisible,
 	// because the eleven rows are checked for the ABSENCE of a class and
 	// absence looks the same whichever class was named.
-	for name, dc := range f13CatalogueRows {
+	for name, dc := range refusedCatalogueRows {
 		if catalogued[name] != dc {
-			t.Errorf("f13CatalogueRows says %s carries %q; mapping.yaml says %q", name, dc, catalogued[name])
+			t.Errorf("refusedCatalogueRows says %s carries %q; mapping.yaml says %q", name, dc, catalogued[name])
 		}
-		if got, reached := f13RefusedOverrides[slugify(name)]; reached && got != dc {
-			t.Errorf("f13RefusedOverrides says %s carries %q, f13CatalogueRows says %q",
+		if got, reached := refusedOverrides[slugify(name)]; reached && got != dc {
+			t.Errorf("refusedOverrides says %s carries %q, refusedCatalogueRows says %q",
 				name, got, dc)
 		}
 	}
-	for key, dc := range f13RefusedOverrides {
+	for key, dc := range refusedOverrides {
 		found := false
-		for name, want := range f13CatalogueRows {
+		for name, want := range refusedCatalogueRows {
 			if slugify(name) == key {
 				found, _ = true, want
 				break
 			}
 		}
 		if !found {
-			t.Errorf("f13RefusedOverrides row %q (%q) has no feature in f13CatalogueRows", key, dc)
+			t.Errorf("refusedOverrides row %q (%q) has no feature in refusedCatalogueRows", key, dc)
 		}
 	}
-	for name, dc := range f13AlreadyStrippedDownstream {
+	for name, dc := range alreadyStrippedDownstream {
 		if catalogued[name] != dc {
-			t.Errorf("f13AlreadyStrippedDownstream says %s carries %q; mapping.yaml says %q",
+			t.Errorf("alreadyStrippedDownstream says %s carries %q; mapping.yaml says %q",
 				name, dc, catalogued[name])
 		}
 	}
@@ -747,22 +742,22 @@ func TestCatalogueDeviceClassesAgainstEveryPlatform(t *testing.T) {
 		if platform != platformSensor {
 			continue
 		}
-		for name, dc := range f13CatalogueRows {
+		for name, dc := range refusedCatalogueRows {
 			if invalid[name] != dc {
 				t.Errorf("sensor: %s: refused class %q, want %q", name, invalid[name], dc)
 			}
 		}
 		for name, dc := range invalid {
-			if _, known := f13CatalogueRows[name]; !known {
-				t.Errorf("sensor: %s carries the refused class %q and is not a known F13 row", name, dc)
+			if _, known := refusedCatalogueRows[name]; !known {
+				t.Errorf("sensor: %s carries the refused class %q and is not in the known rows", name, dc)
 			}
 		}
 	}
-	t.Logf("F13's full extent over the shipped catalogue: %d of %d catalogued device classes "+
+	t.Logf("shipped catalogue: %d of %d catalogued device classes "+
 		"are refused on `sensor`, %d on `number`. The fixture reaches %d of the sensor rows; "+
 		"which ones a real appliance reaches depends on how it models the element.",
-		len(f13CatalogueRows), len(catalogued),
-		catalogueClassesInvalidPerPlatform[platformNumber], len(f13RefusedOverrides))
+		len(refusedCatalogueRows), len(catalogued),
+		catalogueClassesInvalidPerPlatform[platformNumber], len(refusedOverrides))
 }
 
 // TestDeviceClassTableLoads asserts the premise deviceClassAllowed rests on:
@@ -781,8 +776,8 @@ func TestCatalogueDeviceClassesAgainstEveryPlatform(t *testing.T) {
 //
 // It must fail CLOSED. Publishing no device_class costs every entity an icon
 // and its class semantics and is recoverable by an operator; publishing one
-// the platform refuses is not visible at all, and at ADR 0070 step 6 it costs
-// the whole device.
+// the platform refuses costs the entity: it
+// is taken out of the document.
 func TestDeviceClassAllowanceFailsClosedWithoutTheTable(t *testing.T) {
 	for _, platform := range []string{
 		platformSensor, platformNumber, platformBinarySensor,
@@ -826,10 +821,10 @@ func TestDeviceClassTableLoads(t *testing.T) {
 	}
 	for _, dc := range []string{"door", "plug", "connectivity", "light", "battery_charging"} {
 		if tbl[platformSensor][dc] {
-			t.Errorf("`%s` is now a sensor class; F13's premise has changed", dc)
+			t.Errorf("`%s` is now a sensor class; the premise of this test has changed", dc)
 		}
 		if !tbl[platformBinarySensor][dc] {
-			t.Errorf("`%s` is no longer a binary_sensor class; F13's premise has changed", dc)
+			t.Errorf("`%s` is no longer a binary_sensor class; the premise of this test has changed", dc)
 		}
 	}
 }
@@ -883,7 +878,7 @@ func TestTableDrivenAllowanceMatchesTheSetsItReplaced(t *testing.T) {
 	}
 	// The two that DID move, named so the change is not silent.
 	if deviceClassAllowed(platformSensor, "door") {
-		t.Error("sensor still accepts `door` — F13 is not fixed")
+		t.Error("sensor still accepts `door` — it must not")
 	}
 	if deviceClassAllowed(platformNumber, "timestamp") {
 		t.Error("number accepts `timestamp`, which it does not declare")
@@ -893,7 +888,7 @@ func TestTableDrivenAllowanceMatchesTheSetsItReplaced(t *testing.T) {
 	}
 }
 
-// f13AlreadyStrippedDownstream is the part of the refusal that moves no byte.
+// alreadyStrippedDownstream is the part of the refusal that moves no byte.
 //
 // Both IDos base levels are writable enums, so they classify onto `select`,
 // and `select` declares no device class at all — so sanitizeForPlatform
@@ -902,12 +897,12 @@ func TestTableDrivenAllowanceMatchesTheSetsItReplaced(t *testing.T) {
 // changes is that the daemon now SAYS so. They are listed because a reader
 // counting log lines against the eleven moved rows would otherwise find two
 // too many and have to work out why.
-var f13AlreadyStrippedDownstream = map[string]string{
+var alreadyStrippedDownstream = map[string]string{
 	"LaundryCare.Washer.Setting.IDos1BaseLevel": "volume",
 	"LaundryCare.Washer.Setting.IDos2BaseLevel": "volume",
 }
 
-// TestRefusedOverrideIsLogged asserts the other half of what F13 was about:
+// TestRefusedOverrideIsLogged asserts the other half of refusing a class:
 // Home Assistant says nothing when it drops such an entity, so the daemon
 // must. The refusal is the one place both halves of the pair are known.
 //
@@ -960,18 +955,18 @@ func TestRefusedOverrideIsLogged(t *testing.T) {
 	}
 
 	want := map[string]string{}
-	for feature, dc := range f13CatalogueRows {
-		if _, reached := f13RefusedOverrides[slugify(feature)]; reached {
+	for feature, dc := range refusedCatalogueRows {
+		if _, reached := refusedOverrides[slugify(feature)]; reached {
 			want[feature] = platformSensor + "/" + dc
 		}
 	}
-	for feature, dc := range f13AlreadyStrippedDownstream {
+	for feature, dc := range alreadyStrippedDownstream {
 		want[feature] = platformSelect + "/" + dc
 	}
 	if len(logged) != len(want) {
 		t.Errorf("logged %d refusals, want %d (%d that move a published byte, %d already "+
-			"stripped downstream)\n%s", len(logged), len(want), len(f13RefusedOverrides),
-			len(f13AlreadyStrippedDownstream), out)
+			"stripped downstream)\n%s", len(logged), len(want), len(refusedOverrides),
+			len(alreadyStrippedDownstream), out)
 	}
 	for feature, pair := range want {
 		if logged[feature] != pair {
@@ -980,24 +975,14 @@ func TestRefusedOverrideIsLogged(t *testing.T) {
 	}
 	for feature, pair := range logged {
 		if _, known := want[feature]; !known {
-			t.Errorf("%s was refused (%s) and is not a known F13 row", feature, pair)
+			t.Errorf("%s was refused (%s) and is not in the known rows", feature, pair)
 		}
 	}
 }
 
-// TestHamqttBundleValidates is the schema question for the form step 6
-// publishes. It asks whether the document this catalogue renders to is one
-// Home Assistant would accept — and since step 6 it is also the reason
-// Discovery.publishBundle can afford to refuse a blocking document outright:
-// no document this daemon renders is blocking, in any of the four pinned
-// configurations, so the refusal is a guard rather than a gate.
-//
-// Step 4 found it Blocking() in the three enriched configurations, carrying
-// the eleven F13 rows — and a blocking bundle publishes NOTHING, so those
-// eleven would have cost the device all 687 of its entities rather than
-// eleven. That is the whole reason F13 had to be fixed before step 6, and
-// this is the assertion that says it was: the bundle now validates
-// NON-BLOCKING in every configuration.
+// TestHamqttBundleValidates asks whether the document this catalogue renders to is one
+// Home Assistant would accept: it validates NON-BLOCKING in all four pinned
+// configurations, so Discovery.validateBundle takes no component out.
 func TestHamqttBundleValidates(t *testing.T) {
 	for _, tc := range goldenCases {
 		t.Run(strings.TrimSuffix(tc.file, ".json"), func(t *testing.T) {
@@ -1027,8 +1012,7 @@ func TestHamqttBundleValidates(t *testing.T) {
 				t.Fatalf("bundle: %v", err)
 			}
 			if ve.Blocking() {
-				t.Errorf("the bundle is BLOCKING, which publishes nothing at all — at step 6 "+
-					"that costs the device all %d of its components:\n%v", len(b.Components), err)
+				t.Errorf("the bundle is BLOCKING, so some of its %d components are taken out:\n%v", len(b.Components), err)
 				return
 			}
 			t.Logf("bundle advisory (non-blocking, %d components): %v", len(b.Components), err)
@@ -1049,7 +1033,7 @@ func asValidationError(err error, target **discovery.ValidationError) bool {
 // the first time. Neither go-zendure2mqtt nor go-mtec2mqtt publishes a
 // button, so nothing before this proved the library renders one faithfully —
 // and this bridge publishes twenty per appliance from two different builders
-// (#41 converged them onto basePayload, F6).
+// (#41 converged them onto basePayload).
 //
 // The byte comparison above already covers them; this names them, so a
 // regression that dropped every button would fail with the word "button" in
@@ -1180,10 +1164,8 @@ func (p refusingPublisher) PublishBundle(_ context.Context, b *discovery.Bundle)
 // TestHamqttRenderPathPublishesNothing keeps rendering and publishing
 // separable now that one of these entry points HAS a production caller.
 //
-// Step 4's version of this assertion said the whole go-hamqtt path touched
-// no broker. Step 6 gives BundleFor a caller — Discovery.PublishDeviceBundle
-// — and the property that has to survive is the narrower and more useful
-// one: RENDERING a document must still be free of side effects, so every
+// BundleFor has a caller, Discovery.PublishDeviceBundle, and RENDERING a
+// document is free of side effects, so every
 // gate PublishDeviceBundle runs between the render and the write (an empty
 // component set, a blocking discovery.Validate, the broker's maximum packet
 // size) is reached with nothing yet on the wire. A renderer that published

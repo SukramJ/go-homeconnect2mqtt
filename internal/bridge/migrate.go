@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -38,8 +38,8 @@ var legacySweepWindow = newTunable(3 * time.Second)
 //
 // # What it may clear, and the rules that keep it from clearing more
 //
-// The hazard is a sibling's live tree, and it is not hypothetical: ADR 0070's
-// review of this very bridge measured a prefix rule deleting 510 live
+// The hazard is a sibling's live tree, and it is not hypothetical: a
+// prefix rule was once measured on this bridge deleting 510 live
 // components of a sibling instance. So:
 //
 //  1. Exact shapes only, never a prefix. A topic is cleared when it is one

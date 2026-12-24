@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package bridge
 
@@ -40,7 +40,7 @@ const commandDrainTimeout = 5 * time.Second
 // name of any length — so no fixed-arity filter covers the command tree
 // and "<name>/set/<haId>/#" is forced. Before 0.15.0 the equivalent filter
 // was "<root>/<device>/#", which also matched all 689 of this daemon's own
-// state, availability and connection-state publishes for the device (F4).
+// state, availability and connection-state publishes for the device.
 // The function now sits at the second level, so the command tree and the
 // status tree are disjoint by an MQTT filter, and the state plane is told
 // `<name>/set/#` as its collision guard (haplane.Config.SetFilter). What
@@ -128,8 +128,8 @@ func (b *Bridge) commandConfig(ctx context.Context) publisher.CommandConfig {
 		DeliverRetained: false,
 		// Stated because shutdown relies on the drain (see stopCommands):
 		// since go-hamqtt v0.42.0 Stop runs accepted commands only within
-		// this budget, on its own clock, and discards what has not started
-		// (go-hamqtt decision 74). It is the drain bound this daemon
+		// this budget, on its own clock, and discards what has not started.
+		// It is the drain bound this daemon
 		// already chose; a running handler is never abandoned.
 		StopDrain: commandDrainTimeout,
 		// The handler context derives from this, not from Start's: a
@@ -362,7 +362,7 @@ func (b *Bridge) resolveEntity(d *Device, rel string) (*homeconnect.Entity, bool
 
 // writeWithWindow writes a value, retrying within the dynamic access
 // window: a not-yet-writable feature or a 541 ProcessStateNotCompliant is
-// retried a bounded number of times (FK-5, #384).
+// retried a bounded number of times (FK-5).
 func (b *Bridge) writeWithWindow(ctx context.Context, d *Device, req setRequest, e *homeconnect.Entity, value any) {
 	for attempt := 0; ; attempt++ {
 		if e.Writable() {
@@ -395,7 +395,7 @@ func (b *Bridge) writeWithWindow(ctx context.Context, d *Device, req setRequest,
 func (b *Bridge) handleProgramControl(parent context.Context, d *Device, rel string, req setRequest) bool {
 	// The relative paths the discovery layer advertises as the two
 	// synthetic buttons' command_topic. Both sides read layout.ControlPath,
-	// so a press can never land on a path nothing handles (F3).
+	// so a press can never land on a path nothing handles.
 	start, stop := layout.ControlPath(layout.ControlStartProgram), layout.ControlPath(layout.ControlStopProgram)
 	if rel != start && rel != stop {
 		return false
@@ -412,8 +412,7 @@ func (b *Bridge) handleProgramControl(parent context.Context, d *Device, rel str
 }
 
 // startSelectedProgram starts the program currently chosen in the
-// selected-program select (the appliances expose no start command; we post the
-// selected program to /ro/activeProgram via the device's start strategy).
+// selected-program select, on the path startStrategy picks for the device.
 func (b *Bridge) startSelectedProgram(ctx context.Context, d *Device, req setRequest) {
 	sp, ok := d.app.EntityByName("BSH.Common.Root.SelectedProgram")
 	if !ok {
@@ -505,8 +504,9 @@ func progNorm(s string) string {
 	return b.String()
 }
 
-// startStrategy picks the start path for a device: hobs need the direct
-// selectedProgram post; everything else uses the standard activeProgram.
+// startStrategy picks the start path for a device: a hob gets the
+// program posted to selectedProgram, a device with the command StartProgram
+// gets that command, every other one a post to activeProgram.
 func (b *Bridge) startStrategy(d *Device) homeconnect.ProgramStartStrategy {
 	if strings.EqualFold(d.app.Info().Type, "Hob") || strings.EqualFold(d.app.Info().Type, "Cooktop") {
 		return homeconnect.StartHob

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package state
 
@@ -149,7 +149,7 @@ func (s *Store) summaryLocked(d *deviceState) DeviceSummary {
 	return sum
 }
 
-// Health computes the daemon health (docs/09 §3).
+// Health computes the daemon health (docs/08 §3).
 func (s *Store) Health() Health {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

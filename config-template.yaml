@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-homeconnect2mqtt Authors.
+#
 # go-homeconnect2mqtt — daemon configuration template.
 # Copy to config.yaml and adjust. Every key can also be overridden via an
 # environment variable with the HC2M_ prefix (e.g. HC2M_MQTT_SERVER=...).
@@ -21,10 +24,8 @@ MQTT_TLS_CA: ""
 MQTT_TLS_INSECURE: false
 # MQTT_TOPIC is the instance name: every topic is <MQTT_TOPIC>/<function>/...
 # (mqtt-smarthome 2.0). It is the ONLY thing that keeps two instances on one
-# broker apart — give each its own. The default "homeconnect" is also the
-# default instance name of hobbyquaker's Node.js adapter homeconnect2mqtt;
-# running both on one broker needs one of them renamed. One topic level:
-# no "/", "+" or "#".
+# broker apart — give each its own, and one that no other program on the
+# broker uses. One topic level: no "/", "+" or "#".
 MQTT_TOPIC: "homeconnect"
 # QoS of the discovery documents, <MQTT_TOPIC>/connected and the Last Will.
 # Status items are always QoS 0 and retained, `set` is subscribed at QoS 1.

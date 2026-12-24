@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package hass generates Home Assistant MQTT discovery payloads from the
 // appliance entity model. It maps every feature to a platform via a
@@ -81,7 +81,7 @@ const commandPressPayload = "true"
 // topic and ignores the payload entirely, so this is Home Assistant's own
 // default rather than a value to write. The difference from
 // commandPressPayload is deliberate and is the one difference between the
-// two button paths that survives their convergence (F6).
+// two button paths that survives their convergence.
 const controlPressPayload = "PRESS"
 
 // deviceClasses is Home Assistant's per-platform device-class vocabulary,
@@ -89,7 +89,7 @@ const controlPressPayload = "PRESS"
 //
 // It replaces three hand-maintained sets and, more importantly, a
 // `case platformSensor: return true` that trusted the operator catalogue
-// absolutely (F13). Home Assistant validates a discovery config strictly and
+// absolutely. Home Assistant validates a discovery config strictly and
 // discards the WHOLE entity when device_class is not one of the classes the
 // target platform declares — silently, before the entity exists, with no
 // error on the wire and no log line. `sensor` is not the open vocabulary the
@@ -237,7 +237,7 @@ func classify(e *homeconnect.Entity) (platform string, ok bool) {
 		// parser, but an appliance that exposes none leaves it empty, and
 		// this used to route on the kind alone: the result was a select
 		// with "options": [], a visible, writable dropdown with nothing in
-		// it that can never be set (F5). Falling back to the sensor is
+		// it that can never be set. Falling back to the sensor is
 		// what the read-only branch below already does, and it still shows
 		// the current selection. The superseded select config retracts
 		// itself — reconcileOrphans clears the retained config topics this
@@ -338,7 +338,7 @@ func entityCategoryFor(e *homeconnect.Entity) string {
 
 // entityCategoryAllowed reports whether Home Assistant will add an entity of
 // platform with entity_category cat. The rule is the base components', read
-// from home-assistant/core 2026.10:
+// from home-assistant/core 2026.10.0, like every line number in this file:
 //
 //   - The value must be one of EntityCategory's two members:
 //     ENTITY_CATEGORIES_SCHEMA is `Coerce(EntityCategory)`
@@ -460,7 +460,7 @@ func stateClassFor(e *homeconnect.Entity, platform string) string {
 }
 
 // deviceClassAndUnit derives the HA device_class and unit from the fine
-// content type (docs/04 §2).
+// content type (docs/02-data-model.md §4.2).
 func deviceClassAndUnit(e *homeconnect.Entity) (deviceClass, unit string) {
 	if e.Desc.IsEnum() {
 		return deviceClassEnum, ""
@@ -558,7 +558,7 @@ func payloadFor(e *homeconnect.Entity, platform, device string, t entityTopics, 
 // applyAvailability attaches the entity's availability declaration: both
 // levels, and the mode that requires both.
 //
-// Until F1 was fixed every payload declared exactly one flat
+// Every payload once declared exactly one flat
 // `availability_topic`, the DEVICE topic — and the daemon's own Last Will
 // wrote the BRIDGE topic, which no payload referenced. The device
 // availability topic is only ever written by the daemon itself, so when
@@ -593,8 +593,8 @@ func applyAvailability(p map[string]any, t entityTopics) {
 //
 // It exists because there are two payload builders — payloadFor for the
 // 685 feature-derived entities and publishProgramControls for the two
-// synthetic program buttons — and the second shared nothing with the first
-// (F6). A key added to one was simply absent from the other, and an
+// synthetic program buttons — and the second shared nothing with the first.
+// A key added to one was simply absent from the other, and an
 // absent identity key is not a visible failure: Home Assistant registers
 // the entity anyway, under a different key, beside the one it replaced.
 //

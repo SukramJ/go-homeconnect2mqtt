@@ -1,6 +1,6 @@
 ---
 name: impl
-description: Scoped implementation work whose correctness a test or lint run can prove. Use for changes inside named files with a stated acceptance command. NOT for the clean-room boundary (no third-party source), credential handling and redaction, the TLS-PSK path, the topic layout.
+description: Scoped implementation work whose correctness a test or lint run can prove. Use for changes inside named files with a stated acceptance command. NOT for what is taken from another project (docs/provenance.md), credential handling and redaction, the TLS-PSK path, the topic layout.
 model: opus
 effort: medium
 color: green

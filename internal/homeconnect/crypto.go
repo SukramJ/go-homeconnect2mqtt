@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 package homeconnect
 
@@ -14,25 +14,30 @@ import (
 	"sync"
 )
 
-// Direction bytes mix into the HMAC so the two chains cannot be confused.
-// They are taken from the sender's point of view: the client always signs
-// what it sends with 'E' and verifies what it receives with 'C'.
-// per docs/01-protocol.md §3.1.
+// macSize is how much of the HMAC-SHA256 a frame carries, and minFrame the
+// shortest frame: one cipher block and its MAC (docs/01-protocol.md §3.1).
 const (
-	encryptDirection = 0x45 // 'E'
-	decryptDirection = 0x43 // 'C'
-	minMessageLength = 32
-	hmacTrunc        = 16
+	macSize  = 16
+	minFrame = aes.BlockSize + macSize
 )
 
-// DecodeKey decodes a url-safe base64 value without padding
-// (docs/01-protocol.md §2: psk64/iv64 are URL-safe base64, padding optional).
+// The byte that names the sender in the MAC, so a frame of one direction is
+// never valid in the other: 'E' for ours, 'C' for the appliance's
+// (docs/01-protocol.md §3.1).
+const (
+	fromClient    byte = 'E'
+	fromAppliance byte = 'C'
+)
+
+// DecodeKey decodes psk64 or iv64, which a profile carries as URL-safe
+// base64 without padding (docs/01-protocol.md §2). A padded value is an
+// error.
 func DecodeKey(s string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(s)
 }
 
-// deriveKeys runs the KDF: a single HMAC-SHA256 per label, no HKDF, no
-// salt, no expand round (docs/01-protocol.md §2).
+// deriveKeys makes the cipher key and the MAC key: each is one HMAC-SHA256
+// of its label under the psk (docs/01-protocol.md §2).
 func deriveKeys(psk []byte) (encKey, macKey []byte) {
 	encKey = hmacSHA256(psk, []byte("ENC"))
 	macKey = hmacSHA256(psk, []byte("MAC"))
@@ -47,8 +52,8 @@ func hmacSHA256(key, msg []byte) []byte {
 
 // AESCrypto holds the per-appliance keys plus the per-connection rolling
 // crypto state. The TX and RX chains are independent and each guarded by
-// its own mutex; two concurrent sends would corrupt last_tx_hmac and the
-// CBC chain (docs/01-protocol.md §3.4 obligation 3).
+// its own mutex: two sends at once would interleave the chain
+// (docs/01-protocol.md §3.4).
 type AESCrypto struct {
 	encKey []byte
 	macKey []byte
@@ -90,17 +95,17 @@ func NewAESCrypto(psk, iv []byte) (*AESCrypto, error) {
 
 // Reset re-initialises the rolling state for a fresh connection: both
 // HMAC chains start at 16 zero bytes and the CBC chains restart from the
-// static iv (docs/01-protocol.md §10). Must be called whenever a new
-// socket is established (docs/01-protocol.md §10).
+// static iv. Must be called whenever a new socket is established
+// (docs/01-protocol.md §10).
 func (c *AESCrypto) Reset() {
 	c.txMu.Lock()
 	c.txCBC = cipher.NewCBCEncrypter(c.block, c.iv)
-	c.lastTXHMAC = make([]byte, hmacTrunc)
+	c.lastTXHMAC = make([]byte, macSize)
 	c.txMu.Unlock()
 
 	c.rxMu.Lock()
 	c.rxCBC = cipher.NewCBCDecrypter(c.block, c.iv)
-	c.lastRXHMAC = make([]byte, hmacTrunc)
+	c.lastRXHMAC = make([]byte, macSize)
 	c.rxMu.Unlock()
 }
 
@@ -108,7 +113,7 @@ func (c *AESCrypto) Reset() {
 // the rolling truncated HMAC and returns the wire frame (ct‖mac).
 // Per docs/01-protocol.md §3.2.
 func (c *AESCrypto) Encrypt(clearMsg []byte) ([]byte, error) {
-	return c.seal(encryptDirection, clearMsg)
+	return c.seal(fromClient, clearMsg)
 }
 
 // Decrypt verifies the rolling HMAC (constant time), advances the chain
@@ -116,11 +121,11 @@ func (c *AESCrypto) Encrypt(clearMsg []byte) ([]byte, error) {
 // *CryptoError that obliges the caller to reconnect
 // (docs/01-protocol.md §3.3).
 func (c *AESCrypto) Decrypt(buf []byte) ([]byte, error) {
-	return c.open(decryptDirection, buf)
+	return c.open(fromAppliance, buf)
 }
 
 // seal is the direction-parameterised encrypt path. Production code uses
-// encryptDirection; tests reuse it with decryptDirection to play the
+// fromClient; tests reuse it with fromAppliance to play the
 // server side of the conversation.
 func (c *AESCrypto) seal(dir byte, clearMsg []byte) ([]byte, error) {
 	padded, err := c.pad(clearMsg)
@@ -144,14 +149,14 @@ func (c *AESCrypto) seal(dir byte, clearMsg []byte) ([]byte, error) {
 
 // open is the direction-parameterised decrypt path.
 func (c *AESCrypto) open(dir byte, buf []byte) ([]byte, error) {
-	if len(buf) < minMessageLength {
-		return nil, cryptoErrf("frame too short: %d < %d", len(buf), minMessageLength)
+	if len(buf) < minFrame {
+		return nil, cryptoErrf("frame too short: %d < %d", len(buf), minFrame)
 	}
 	if len(buf)%aes.BlockSize != 0 {
 		return nil, cryptoErrf("frame not block-aligned: %d", len(buf))
 	}
-	ct := buf[:len(buf)-hmacTrunc]
-	recvHMAC := buf[len(buf)-hmacTrunc:]
+	ct := buf[:len(buf)-macSize]
+	recvHMAC := buf[len(buf)-macSize:]
 
 	c.rxMu.Lock()
 	defer c.rxMu.Unlock()
@@ -175,7 +180,7 @@ func (c *AESCrypto) chainHMAC(dir byte, last, ct []byte) []byte {
 	h.Write([]byte{dir})
 	h.Write(last)
 	h.Write(ct)
-	return h.Sum(nil)[:hmacTrunc]
+	return h.Sum(nil)[:macSize]
 }
 
 // pad applies the custom (non-PKCS#7) scheme: first pad byte is 0x00,

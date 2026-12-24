@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 SukramJ
+// Copyright (C) 2026 The go-homeconnect2mqtt Authors.
 
 // Package state is the optional in-memory cache behind the diagnostics web
 // UI (docs/08-web-api.md). It is only instantiated when WEB_ENABLE is set,
@@ -9,7 +9,7 @@ package state
 import "time"
 
 // Feature is the canonical representation of one device feature, shared by
-// the REST API and SSE value events (docs/09 §2.1).
+// the REST API and the store's value events (docs/08 §2.1).
 type Feature struct {
 	Feature      string `json:"feature"`
 	Topic        string `json:"topic"`
@@ -35,7 +35,7 @@ type Feature struct {
 	UpdatedAt   string   `json:"updated_at"`
 }
 
-// DeviceSummary is the per-device header (docs/09 §2.2).
+// DeviceSummary is the per-device header (docs/08 §2.2).
 type DeviceSummary struct {
 	Name            string `json:"name"`
 	HaID            string `json:"haId"`
@@ -49,19 +49,19 @@ type DeviceSummary struct {
 	FeatureCount    int    `json:"feature_count"`
 }
 
-// DeviceDetail is a device plus all its features (docs/09 §3).
+// DeviceDetail is a device plus all its features (docs/08 §3).
 type DeviceDetail struct {
 	Device   DeviceSummary  `json:"device"`
 	Info     map[string]any `json:"info"`
 	Features []Feature      `json:"features"`
 }
 
-// Snapshot is a consistent copy of the whole store for the API/SSE.
+// Snapshot is a consistent copy of the headers of all devices.
 type Snapshot struct {
 	Devices []DeviceSummary `json:"devices"`
 }
 
-// HealthDevice is the compact per-device health entry (docs/09 §3 health).
+// HealthDevice is the compact per-device health entry (docs/08 §3 health).
 type HealthDevice struct {
 	Name            string `json:"name"`
 	ConnectionState string `json:"connection_state"`
@@ -75,10 +75,13 @@ type Health struct {
 	Devices []HealthDevice `json:"devices"`
 }
 
-// EventType enumerates the SSE event kinds (docs/09 §4).
+// EventType is the kind of a change the store reports to its subscribers.
+// The web adapter only takes it as the signal that something changed; what
+// the browser gets is in docs/08 §4.
 type EventType string
 
-// SSE event types.
+// Kinds of events. The store sends EventValue and EventConnection; the other
+// two are not used.
 const (
 	EventSnapshot   EventType = "snapshot"
 	EventValue      EventType = "value"
@@ -86,7 +89,7 @@ const (
 	EventHealth     EventType = "health"
 )
 
-// Event is a single SSE event.
+// Event is one change reported to a subscriber.
 type Event struct {
 	Type EventType
 	Data any
