@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// DefaultStaleThreshold is the age beyond which a device counts as stale.
-const DefaultStaleThreshold = 120 * time.Second
+// connected is the connection state of an appliance that is reachable.
+const connected = "connected"
 
 // deviceState is the mutable per-device record.
 type deviceState struct {
@@ -22,8 +22,7 @@ type deviceState struct {
 
 // Store is the thread-safe in-memory cache feeding the web UI.
 type Store struct {
-	staleThreshold time.Duration
-	started        time.Time
+	started time.Time
 
 	mu      sync.RWMutex
 	devices map[string]*deviceState
@@ -36,10 +35,9 @@ type Store struct {
 // New builds a store.
 func New() *Store {
 	return &Store{
-		staleThreshold: DefaultStaleThreshold,
-		started:        time.Now(),
-		devices:        map[string]*deviceState{},
-		subs:           map[int]chan Event{},
+		started: time.Now(),
+		devices: map[string]*deviceState{},
+		subs:    map[int]chan Event{},
 	}
 }
 
@@ -156,7 +154,10 @@ func (s *Store) Health() Health {
 	h := Health{Status: "ok", Devices: make([]HealthDevice, 0, len(s.devices))}
 	for _, d := range s.devices {
 		sum := s.summaryLocked(d)
-		stale := s.isStale(d, sum)
+		// An appliance reports changes only, so the age of its last value
+		// says nothing while the connection stands (the session's ping
+		// ends one that is dead).
+		stale := sum.ConnectionState != connected
 		if stale {
 			h.Status = "degraded"
 		}
@@ -166,17 +167,6 @@ func (s *Store) Health() Health {
 	}
 	sort.Slice(h.Devices, func(i, j int) bool { return h.Devices[i].Name < h.Devices[j].Name })
 	return h
-}
-
-func (s *Store) isStale(d *deviceState, sum DeviceSummary) bool {
-	switch sum.ConnectionState {
-	case "offline", "reconnecting", "connecting", "closed":
-		return true
-	}
-	if d.updatedAt.IsZero() {
-		return true
-	}
-	return time.Since(d.updatedAt) > s.staleThreshold
 }
 
 // Subscribe registers an SSE subscriber. The returned channel is buffered

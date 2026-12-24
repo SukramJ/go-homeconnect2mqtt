@@ -55,19 +55,39 @@ func TestAgeAndHealthStale(t *testing.T) {
 			t.Errorf("age = %d, want 5", h.Devices[0].AgeSeconds)
 		}
 
-		// Exactly the threshold is still fresh (isStale compares with >);
-		// one nanosecond more is stale.
-		time.Sleep(DefaultStaleThreshold - 5*time.Second)
+		// An idle appliance has nothing to report. As long as the
+		// connection stands, its values are the current ones.
+		time.Sleep(10 * time.Hour)
 		h = s.Health()
 		if h.Status != "ok" || h.Devices[0].Stale {
-			t.Errorf("age == threshold should be fresh: %+v", h)
+			t.Errorf("a quiet but connected appliance is reported stale: %+v", h)
 		}
-		time.Sleep(time.Nanosecond)
+		if h.Devices[0].AgeSeconds != 10*3600+5 {
+			t.Errorf("age = %d, want the time since the last value", h.Devices[0].AgeSeconds)
+		}
+
+		s.SetConnectionState("dw", "reconnecting", false)
 		h = s.Health()
 		if h.Status != "degraded" || !h.Devices[0].Stale {
-			t.Errorf("age > threshold should be stale: %+v", h)
+			t.Errorf("an appliance without a connection must be stale: %+v", h)
 		}
 	})
+}
+
+// TestHealthFollowsTheConnection: every state but connected degrades, and an
+// appliance that is connected without having sent a value does not.
+func TestHealthFollowsTheConnection(t *testing.T) {
+	for state, want := range map[string]string{
+		"connected": "ok", "connecting": "degraded", "reconnecting": "degraded",
+		"closing": "degraded", "closed": "degraded", "offline": "degraded",
+	} {
+		s := New()
+		s.RegisterDevice("dw", "", "B", "T", "", nil)
+		s.SetConnectionState("dw", state, state == "connected")
+		if h := s.Health(); h.Status != want || h.Devices[0].Stale != (want != "ok") {
+			t.Errorf("%s: %+v, want %s", state, h, want)
+		}
+	}
 }
 
 func TestHealthOfflineIsStale(t *testing.T) {

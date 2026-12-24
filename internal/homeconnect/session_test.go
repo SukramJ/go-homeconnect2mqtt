@@ -256,15 +256,12 @@ func TestPostConnectInitTolerates500(t *testing.T) {
 	}
 	defer func() { _ = s.Close() }()
 
-	desc, mand, err := s.PostConnectInit(t.Context())
-	if err != nil {
+	var applied []string
+	if err := s.PostConnectInit(t.Context(), func(m *Message) { applied = append(applied, m.Resource) }); err != nil {
 		t.Fatalf("PostConnectInit must tolerate 500, got %v", err)
 	}
-	if desc == nil {
-		t.Error("allDescriptionChanges should have succeeded")
-	}
-	if mand != nil {
-		t.Error("allMandatoryValues returned 500 -> should be nil")
+	if len(applied) != 1 || applied[0] != "/ro/allDescriptionChanges" {
+		t.Errorf("applied %v, want the description changes and nothing of the refused request", applied)
 	}
 }
 
@@ -516,5 +513,19 @@ func TestHandshakeInitialValuesWireOrder(t *testing.T) {
 				t.Errorf("initialValues envelope = %s", frame)
 			}
 		})
+	}
+}
+
+// TestPostConnectInitSurvivesAPanicInApply: a payload that makes the handler
+// panic costs that payload, not the connection.
+func TestPostConnectInitSurvivesAPanicInApply(t *testing.T) {
+	onConnect, base := applianceScript(3, []map[string]any{{"service": "ci", "version": 3}, {"service": "ro", "version": 1}})
+	s := newTestSession(t, newScriptedSocket(onConnect, base))
+	if err := s.Connect(t.Context()); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	if err := s.PostConnectInit(t.Context(), func(*Message) { panic("bad payload") }); err != nil {
+		t.Errorf("PostConnectInit = %v, want nil", err)
 	}
 }

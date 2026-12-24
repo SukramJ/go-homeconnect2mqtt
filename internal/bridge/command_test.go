@@ -32,6 +32,11 @@ type fakeSocket struct {
 	sent     []*homeconnect.Message
 	override func(req *homeconnect.Message, call int) (*homeconnect.Message, bool)
 	calls    map[string]int
+
+	// initial answers /ro/allMandatoryValues; afterInitial runs once that
+	// answer is on the wire.
+	initial      []map[string]any
+	afterInitial func()
 }
 
 func newFakeSocket() *fakeSocket {
@@ -69,8 +74,15 @@ func (f *fakeSocket) Send(_ context.Context, message string) error {
 		return nil // client RESPONSE
 	case "/ci/services":
 		resp.Data = []map[string]any{{"service": "ci", "version": 3}, {"service": "ro", "version": 1}}
-	case "/ro/allDescriptionChanges", "/ro/allMandatoryValues":
+	case "/ro/allDescriptionChanges":
 		resp.Data = nil
+	case "/ro/allMandatoryValues":
+		resp.Data = f.initial
+		if f.afterInitial != nil {
+			f.enqueue(resp)
+			go f.afterInitial()
+			return nil
+		}
 	default:
 		if override != nil {
 			if r, ok := override(req, call); ok {

@@ -80,8 +80,8 @@ A device feature. Only features that have reported a value are listed.
 | `writable` | bool | derived: `access ∈ {readwrite,writeonly}` **and** `available` |
 | `platform`, `name` | string | the Home Assistant platform and the English name; missing when the feature has no entity |
 | `unit` | string\|null | unit, from the type of the feature (`02` §4.2) |
-| `device_class` | null | not filled |
-| `options` | string[]\|null | enum values (only for enums) |
+| `device_class` | string\|null | the device class of the entity in Home Assistant, `mapping.yaml` included; null when it has none. With discovery off, the one that follows from the type (`02` §4.2) |
+| `options` | string[]\|null | enum values (only for enums), ordered by their raw value |
 | `min`/`max`/`step` | number\|null | what the profile or the appliance states |
 | `updated_at` | string | timestamp of the last value |
 
@@ -93,7 +93,7 @@ A device feature. Only features that have reported a value are listed.
   "haId": "012345678901234567",
   "brand": "BOSCH",
   "type": "Dishwasher",
-  "vib": "",
+  "vib": "SMV6ZCX01G",
   "connection_state": "connected",
   "available": true,
   "updated_at": "2026-06-23T20:15:04Z",
@@ -102,7 +102,8 @@ A device feature. Only features that have reported a value are listed.
 }
 ```
 
-`vib` is not filled. `connection_state` ∈ `connecting | connected | reconnecting | closing | closed |
+`vib` is the model code from the profile archive. It is empty for a description that was
+written without it; `hc-util parse` writes it. `connection_state` ∈ `connecting | connected | reconnecting | closing | closed |
 offline` (= `01-protocol.md` §10 state machine; `offline` = device unreachable).
 
 ### 2.3 `Error`
@@ -137,7 +138,8 @@ go-bridgeui's health: `status`, `version`, `started_at`, `uptime_seconds`, `tile
 (failed writes from the web UI). **HTTP 200** when `status == "ok"`, otherwise
 **503** (degraded) — so the endpoint works directly as a readiness probe.
 `status` = `ok` when MQTT is connected **and** no device is `stale`; otherwise
-`degraded`. `stale` = no new value for 120 seconds, or not connected.
+`degraded`. `stale` = the appliance is not connected. The age of its last value does not
+count: an appliance reports changes, and one that is idle has none (`age_seconds` tells it).
 
 ### `GET /api/devices`
 List of all devices: `{ "devices": [ /* DeviceSummary[] */ ] }`.
@@ -158,16 +160,19 @@ A single feature (`{feature}` = full dot-notation name, URL-encoded). Response: 
 `Feature` object. **404** `device_not_found` / `feature_not_found`.
 
 ### `POST /api/devices/{device}/set`
-Write dispatch into the bridge (FK-4 for programs). It answers what the appliance said to one attempt:
-a write is not repeated, and a value is not rounded to a step or a range, as a `set` over
-MQTT is. `{device}` is the `name` here.
+Write dispatch into the bridge (FK-4 for programs), on the same path as a `set` over MQTT: a
+number is rounded to the step and clamped to the range of the feature, and a write that
+meets a closed write window is tried again (FK-5), so an answer can take some seconds. It
+answers what the appliance said to the last attempt. `{device}` is the `name` here.
 
 Request (`Content-Type: application/json`, same-origin only — a cross-site request
 is refused with 403, a different content type with 415):
 ```json
 { "feature": "BSH.Common.Setting.PowerState", "value": "On" }
 ```
-- `value` may be a string/number/bool; enums as a **name** (`"On"`) or as a raw value.
+- `value` may be a string/number/bool; enums as a **name** (`"On"`), as its translation
+  (`LANGUAGE`) or as a raw value; a boolean also as `on`/`off`, `yes`/`no` and `1`/`0`. An
+  object feature takes a JSON object or array.
 - A program feature starts with any value but `off`, `stop`, `0`, `false` and the empty
   text, which stop it. `BSH.Common.Root.ActiveProgram` and `…SelectedProgram` take the
   name of a program. A command takes `true`.
@@ -197,7 +202,7 @@ appliance's raw features.
 
 | `error` | HTTP | Trigger |
 |---|---|---|
-| `bad_request` | 400 | the body is no JSON, or has no `feature` |
+| `bad_request` | 400 | the body is no JSON, or has no `feature`, or no value the feature takes |
 | `payload_too_large` | 413 | the body is larger than 1 MiB |
 | `device_not_found` | 404 | unknown appliance |
 | `feature_not_found` | 404 | unknown feature or program |

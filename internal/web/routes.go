@@ -105,6 +105,8 @@ func (s *routes) mapDispatchError(w http.ResponseWriter, err error) {
 		writeError(w, "device_not_found", http.StatusNotFound, err.Error(), nil)
 	case errors.Is(err, bridge.ErrFeatureNotFound):
 		writeError(w, "feature_not_found", http.StatusNotFound, err.Error(), nil)
+	case errors.Is(err, bridge.ErrUnroutable):
+		writeError(w, "bad_request", http.StatusBadRequest, err.Error(), nil)
 	case errors.Is(err, bridge.ErrNotWritable):
 		writeError(w, "not_writable", http.StatusForbidden, err.Error(), nil)
 	default:

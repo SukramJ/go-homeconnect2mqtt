@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -144,6 +145,7 @@ func TestWriteClassesAndRecords(t *testing.T) {
 		{bridge.ErrFeatureNotFound, bridgeui.ErrNotWritable},
 		{bridge.ErrNotWritable, bridgeui.ErrNotWritable},
 		{&homeconnect.CodeResponseError{Code: 541}, bridgeui.ErrNotReady},
+		{fmt.Errorf("%w: not a number", bridge.ErrUnroutable), bridgeui.ErrInvalidValue},
 	} {
 		rec.err = c.err
 		if err := a.Write(t.Context(), "dw", "x", "1"); !errors.Is(err, c.want) {
@@ -154,7 +156,7 @@ func TestWriteClassesAndRecords(t *testing.T) {
 	if err := a.Write(t.Context(), "dw", "x", "1"); errors.Is(err, bridgeui.ErrNotReady) || err == nil {
 		t.Errorf("device error = %v", err)
 	}
-	if ps := a.Health().Problems; len(ps) != 5 || ps[0].Event != "web.write_failed" || ps[0].Device != "dw" {
+	if ps := a.Health().Problems; len(ps) != 6 || ps[0].Event != "web.write_failed" || ps[0].Device != "dw" {
 		t.Errorf("problems = %+v", ps)
 	}
 }

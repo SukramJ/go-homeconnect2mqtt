@@ -160,7 +160,7 @@ when it has none, since an appliance was reported that refuses `4.0` and takes
 
 | Type | From the wire |
 |---|---|
-| `Boolean` | `true` and `false`, also as text; a number other than zero is true |
+| `Boolean` | `true` and `false`, also as text; a number, also as text, is true when it is not zero |
 | `Integer`, `Float` | a number, also as text, and a flag as 1 or 0; what is no number stays as it is |
 | `String` | the text, or the value written as text |
 | `Object` | as it came |

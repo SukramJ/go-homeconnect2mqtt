@@ -132,7 +132,7 @@ func (o *Onboarding) Watch(_ context.Context, device string, rec *diagreport.Rec
 	}
 	rec.SetModel(d.model())
 	d.identify(rec)
-	last := map[int]string{}
+	last := map[int]string{} // from watch on, only the callback uses it
 	var baseline []diagreport.Attr
 	for _, e := range d.app.Entities() {
 		if e.HasValue() {
@@ -162,9 +162,8 @@ func watchKey(e *homeconnect.Entity) string {
 }
 
 // watch registers fn for every value update of the device and returns the
-// func that removes it. fn runs on the appliance's update path: on the
-// goroutine that receives updates and, while the values after a connect are
-// applied, on the connecting one too, so two calls can overlap.
+// func that removes it. fn runs on the appliance's update path, one call at a
+// time.
 func (s *diagState) watch(fn func(*homeconnect.Entity)) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

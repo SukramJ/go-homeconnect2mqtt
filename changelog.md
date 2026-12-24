@@ -16,6 +16,32 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   bridge does. An entry in `devices.yaml` needs a `host`; `manual_host` has no
   effect.
 
+### Fixed
+
+- **A learn recording could crash the bridge.** When an appliance connected again
+  while a recording ran, its first values and its changes were handled at the same
+  time. They are now handled one after the other.
+- **A change during the connect could get lost.** When an appliance changed a value
+  right after it had sent its first values, the older value could replace the newer
+  one until the next change. The order of arrival now counts.
+- **`/api/health` no longer reports a quiet appliance as stale.** An appliance that
+  had nothing to report for two minutes turned the status to `degraded` (HTTP 503).
+  Now only an appliance without a connection does.
+- **The web UI and `POST /api/devices/{device}/set` write like MQTT.** A number is
+  rounded to the step and clamped to the range, a translated option (`geschlossen`)
+  and `on`/`off`, `yes`/`no`, `1`/`0` are understood, and a write that meets a
+  closed write window is tried again up to three times. `on` and `1` used to switch
+  a feature **off**. A value the feature does not take is answered with 400
+  `bad_request` instead of 500, and a request without a value no longer stops a
+  program.
+- **A set over MQTT that runs out of time while it waits for the write window is
+  logged** instead of being dropped without a word.
+- **A boolean an appliance sends as the text `1` is true**, no longer false.
+- `/api/devices` fills `device_class` and `vib` (the model code, also shown on the
+  page). `vib` needs a description from this release's `hc-util parse`; the add-on
+  writes one at its start when it has the profile ZIP.
+- The options of a selection on the page keep their order.
+
 ## [0.24.0] - 2026-12-20
 
 ### Added

@@ -5,8 +5,12 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+
+	"sukramj.dev/go-hamqtt/publisher"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
@@ -29,11 +33,9 @@ func (b *Bridge) deviceByName(name string) (*Device, bool) {
 	return nil, false
 }
 
-// Dispatch performs a synchronous write for the web API. It routes a value
-// by the kind of the feature as handleSet does for MQTT and returns a typed
-// error, which the HTTP layer maps to a status (docs/08 §5). Unlike a `set`
-// it does not wait and try again while the write window is closed, does not
-// round or clamp a number, and takes no localized label of an enumeration member.
+// Dispatch gives a feature a value for the web API, on the same path as a
+// `set` over MQTT, and returns a typed error, which the HTTP layer maps to a
+// status (docs/08 §5): [ErrUnroutable] for a value the feature does not take.
 func (b *Bridge) Dispatch(ctx context.Context, device, feature string, value any) error {
 	d, ok := b.deviceByName(device)
 	if !ok {
@@ -43,38 +45,36 @@ func (b *Bridge) Dispatch(ctx context.Context, device, feature string, value any
 	if !ok {
 		return fmt.Errorf("%w: %s", ErrFeatureNotFound, feature)
 	}
-	switch entity.Desc.Kind {
-	case profile.KindProgram:
-		if isStopValue(fmt.Sprint(value)) {
-			_, err := d.app.StopActiveProgram(ctx)
-			return err
-		}
-		_, err := d.app.StartProgram(ctx, entity.UID(), nil, b.startStrategy(d))
-		return err
-	case profile.KindSelectedProgram:
-		uid, ok := b.resolveProgramUID(d, fmt.Sprint(value))
-		if !ok {
-			return fmt.Errorf("%w: program %v", ErrFeatureNotFound, value)
-		}
-		_, err := d.app.SelectProgram(ctx, uid, nil)
-		return err
-	case profile.KindActiveProgram:
-		if isStopValue(fmt.Sprint(value)) {
-			_, err := d.app.StopActiveProgram(ctx)
-			return err
-		}
-		uid, ok := b.resolveProgramUID(d, fmt.Sprint(value))
-		if !ok {
-			return fmt.Errorf("%w: program %v", ErrFeatureNotFound, value)
-		}
-		_, err := d.app.StartProgram(ctx, uid, nil, b.startStrategy(d))
-		return err
-	default:
-		if !entity.Writable() {
-			return fmt.Errorf("%w: %s", ErrNotWritable, feature)
-		}
-		return d.app.WriteValue(ctx, entity.UID(), value)
+	v, err := dispatchValue(entity, value)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnroutable, err)
 	}
+	return b.apply(ctx, d, entity, v)
+}
+
+// dispatchValue is a decoded JSON value in the form a `set` payload has. An
+// empty text is a value here, unlike an empty MQTT payload: it empties a text
+// and stops a program. An object feature takes its JSON as text too, the only
+// form the page can send.
+func dispatchValue(e *homeconnect.Entity, value any) (publisher.SetValue, error) {
+	switch v := value.(type) {
+	case nil:
+		return publisher.SetValue{}, errors.New("no value")
+	case string:
+		text := strings.TrimSpace(v)
+		if e.Desc.ProtocolType == profile.ProtocolObject && text != "" {
+			return publisher.ParseSet([]byte(text))
+		}
+		return publisher.SetValue{Text: text}, nil
+	}
+	body, err := json.Marshal(value)
+	if err != nil {
+		return publisher.SetValue{}, err
+	}
+	if body[0] == '{' || body[0] == '[' {
+		return publisher.SetValue{Params: body}, nil
+	}
+	return publisher.SetValue{Text: string(body)}, nil
 }
 
 // DeviceErrorCode extracts an appliance error code from err, if present

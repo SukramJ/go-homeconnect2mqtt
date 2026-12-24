@@ -99,6 +99,9 @@ func TestParseArchiveBytes(t *testing.T) {
 	if p.Description.HaID != "0102030405" {
 		t.Errorf("Description.HaID = %q, want the index's haId", p.Description.HaID)
 	}
+	if p.Description.Vib != "SMV6ZCX01G" {
+		t.Errorf("Description.Vib = %q, want the index's model code", p.Description.Vib)
+	}
 }
 
 func TestDefaultHostTLS(t *testing.T) {
@@ -308,7 +311,7 @@ func TestResolveHaID(t *testing.T) {
 
 func TestDescriptionJSONRoundTrip(t *testing.T) {
 	d := mustParse(t)
-	d.HaID = "0102030405"
+	d.HaID, d.Vib = "0102030405", "SMV6ZCX01G"
 	dir := t.TempDir()
 	path := filepath.Join(dir, "desc.json")
 	if err := SaveDescriptionJSON(path, d); err != nil {
@@ -325,6 +328,9 @@ func TestDescriptionJSONRoundTrip(t *testing.T) {
 	}
 	if len(loaded.Entries) != len(d.Entries) {
 		t.Errorf("entry count changed: %d -> %d", len(d.Entries), len(loaded.Entries))
+	}
+	if loaded.Vib != d.Vib {
+		t.Errorf("Vib = %q after the round trip, want %q", loaded.Vib, d.Vib)
 	}
 	if loaded.HaID != d.HaID {
 		t.Errorf("round-trip lost the haId: %q -> %q", d.HaID, loaded.HaID)
