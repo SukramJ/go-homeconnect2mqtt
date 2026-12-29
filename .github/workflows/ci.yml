@@ -3,8 +3,8 @@
 #
 # GitHub Actions CI for go-homeconnect2mqtt.
 #
-# Three jobs: lint (go vet + gofumpt + golangci-lint), test (matrix across
-# the OS triplet the daemon supports — race detector on, so CGo enabled for
+# Three jobs: lint (go vet + gofumpt + golangci-lint), test (Linux;
+# macOS runs weekly in macos.yml — race detector on, so CGo enabled for
 # that single step) and build (sanity-check the binary builds and prints a
 # version banner). Concurrency cancels stale runs on the same ref.
 name: ci
@@ -51,6 +51,14 @@ jobs:
           cache: true
       - name: go vet
         run: go vet ./...
+      # Compiles the module and its tests for the systems pull requests do
+      # not run on.
+      - name: go vet (macOS, Windows)
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          GOOS=darwin GOARCH=arm64 go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
       - name: gofumpt
         run: |
           go install mvdan.cc/gofumpt@${{ env.GOFUMPT_VERSION }}
@@ -74,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
