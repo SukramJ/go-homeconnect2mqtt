@@ -79,8 +79,8 @@ end of the connection and connects again. While it runs,
 
 `make check` runs vet, the format check, the linter, the comparison of the two
 changelogs and the tests with the race detector; CI runs the
-tests on Linux, macOS and Windows, and the other checks and the build of the
-`tlspsk` variant on Linux. `make help` lists the
+tests, the other checks and the build of the `tlspsk` variant on Linux, and the
+tests once a week on macOS. `make help` lists the
 targets.
 
 Tests replace one neighbour by a small fake each. The encryption is tested
