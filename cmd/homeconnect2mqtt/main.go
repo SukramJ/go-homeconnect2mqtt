@@ -136,15 +136,22 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 			startup.Finish(err)
 		}
 	}()
+	diag.IdentifyHost(startup)
 
 	step := startup.Step(diag.StepConfig)
 	cfg, err := loadConfig(configPath)
+	if ve, ok := errors.AsType[*config.ValidationError](err); ok && ve.Config != nil {
+		// The report of a refused configuration quotes it.
+		redactor.AddSecret(diag.Secrets(ve.Config)...)
+		diag.IdentifyConfig(startup, ve.Config)
+	}
 	step.End(err)
 	if err != nil {
 		return err
 	}
 	cfgRef.Store(cfg)
 	redactor.AddSecret(diag.Secrets(cfg)...)
+	diag.IdentifyConfig(startup, cfg)
 	if cfg.Debug {
 		level.Set(slog.LevelDebug)
 	}
@@ -158,17 +165,18 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	}
 
 	step = startup.Step(diag.StepDevices)
-	specs, err := loadDeviceSpecs(devicesPath, logger)
+	specs, err := loadDeviceSpecs(devicesPath, func(dc *profile.DeviceConfig) {
+		redactor.AddSecret(dc.PSK64, dc.IV64)
+		diag.IdentifyDevice(startup, dc)
+	}, logger)
 	step.End(err)
 	if err != nil {
 		return err
 	}
 	types := make([]string, 0, len(specs))
 	for i := range specs {
-		dc := &specs[i].Config
-		redactor.AddSecret(dc.PSK64, dc.IV64)
-		startup.Identify("device", dc.Name, dc.HaID, specs[i].Description.HaID, dc.Host, dc.Description)
-		types = append(types, string(dc.ConnectionType))
+		startup.Identify("device", specs[i].Description.HaID)
+		types = append(types, string(specs[i].Config.ConnectionType))
 	}
 	connTypes.Store(&types)
 	startup.Env("devices", strconv.Itoa(len(specs)))
@@ -309,6 +317,7 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 
 	webSrv := web.New(web.Config{
 		Bind: cfg.WebBind, User: cfg.WebUser, Password: cfg.WebPassword, App: cfg,
+		AllowedHosts: cfg.WebAllowedHosts, TrustedProxies: cfg.TrustedProxies(), AllowedPeers: cfg.AllowedPeers(),
 		Reports: reports, Onboarding: br.Onboarding(),
 	},
 		store, br,
@@ -501,7 +510,7 @@ const projectName = "go-homeconnect2mqtt"
 
 // supervisedEnv is the operator's explicit answer to "does something
 // restart this process after a clean exit": 1/true or 0/false. Unset
-// leaves it to detection (systemd, Kubernetes, a container marker).
+// leaves it to detection (Kubernetes, a container marker).
 const supervisedEnv = config.EnvPrefix + "SUPERVISED"
 
 // instanceConfig builds `<name>/info` and the maintenance topics' policy.
@@ -673,8 +682,13 @@ func loadConfig(configPath string) (*config.Config, error) {
 	return cfg, nil
 }
 
-func loadDeviceSpecs(devicesPath string, logger *slog.Logger) ([]bridge.DeviceSpec, error) {
+// loadDeviceSpecs reads the appliances. note gets every entry before anything
+// else is done with it, those of a refused file included.
+func loadDeviceSpecs(devicesPath string, note func(*profile.DeviceConfig), logger *slog.Logger) ([]bridge.DeviceSpec, error) {
 	devices, err := profile.LoadDevices(devicesPath)
+	for i := range devices {
+		note(&devices[i])
+	}
 	if err != nil {
 		return nil, err
 	}

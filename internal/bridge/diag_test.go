@@ -266,3 +266,55 @@ func TestClassifyCommandErrors(t *testing.T) {
 		t.Error("a connection report was classified as a command")
 	}
 }
+
+// Every kind of report names the broker, the login and the appliance, also
+// where only the log mentions them. Bite: drop identify from one of them.
+func TestEveryReportNamesTheHome(t *testing.T) {
+	shortFollow(t)
+	b := testBridge()
+	b.cfg.MQTTServer, b.cfg.MQTTLogin, b.cfg.WebUser = "tcp://sentinel-broker:1883", "sentinel-login", "sentinel-web"
+	st, logger := memReports(t)
+	b.reports, b.logger = st, logger
+	dev, _ := connectedDevice(t, "Dishwasher")
+	dev.name = "Sentinel Küche"
+	b.devices = []*Device{dev}
+	note := func(ctx context.Context) {
+		logger.WarnContext(ctx, "lost sentinel-broker as sentinel-login, sentinel-web, homeassistant/device/sentinel_kuche/config, Sentinel Küche",
+			slog.String("device", dev.name))
+	}
+
+	ctx, done := b.connAttempt(dev)(t.Context())
+	note(ctx)
+	done(homeconnect.ErrHandshakeTimeout)
+	note(t.Context()) // the history of the command report
+	sendSet(t, b, dev, "No/Such/Feature", []byte("1"))
+	rec := st.Begin(diagreport.KindDevice, diagreport.Begin{Subject: dev.name, KeepLog: true})
+	ctx = rec.Context(t.Context())
+	note(ctx)
+	_, _, err := b.Onboarding().DeviceProfile(ctx, dev.name)
+	rec.Finish(err)
+	rec = st.Begin(diagreport.KindRecording, diagreport.Begin{Subject: dev.name, KeepLog: true})
+	ctx = rec.Context(t.Context())
+	note(ctx)
+	_, _, stop, err := b.Onboarding().Watch(ctx, dev.name, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	rec.Finish(nil)
+
+	for _, kind := range []diagreport.Kind{diagreport.KindConnection, diagreport.KindCommand, diagreport.KindDevice, diagreport.KindRecording} {
+		r := waitReport(t, st, kind)
+		full, _ := r.JSON(diagreport.Full)
+		public, _ := r.JSON(diagreport.Public)
+		if !strings.Contains(string(full), "lost sentinel-broker as sentinel-login") {
+			t.Errorf("%s: the full report lacks the log line", kind)
+		}
+		for name, text := range map[string]string{"public": string(public), "issue": r.Issue()} {
+			low := strings.ToLower(text)
+			if i := strings.Index(low, "sentinel"); i >= 0 {
+				t.Errorf("%s, %s: …%s…", kind, name, low[max(0, i-60):min(len(low), i+60)])
+			}
+		}
+	}
+}

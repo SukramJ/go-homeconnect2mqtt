@@ -43,7 +43,7 @@ For a standard Home Assistant install with the Mosquitto broker:
 | `hass_discovery_refresh` | bool | `false` | One-shot migration. On start the add-on clears all its retained discovery configs and re-creates the entities, so Home Assistant picks up changes it caches at first registration (entity **category**, name). Set it `true`, restart, then set it back to `false`. Resets per-entity room/custom-name; entity ids and automations are preserved. |
 | `hass_birth_topic` | str? | `""` | Where Home Assistant announces its restart, so the add-on re-publishes discovery. Set it **only** if you changed the birth message topic in Home Assistant's MQTT integration options; empty means `homeassistant/status`. No `+` or `#`. |
 | `language` | list(en\|de) | `en` | Friendly-name language. Entity **names** are localized; entity **ids** stay English and language-independent. |
-| `web_enable` | bool | `true` | Enable the web UI (served via Ingress): live state and the appliance controls. |
+| `web_enable` | bool | `true` | Enable the web UI: live state and the appliance controls. It answers Home Assistant's Ingress only, no other add-on or container. |
 | `debug` | bool | `false` | Verbose logging. |
 
 ### MQTT over TLS
@@ -188,8 +188,8 @@ diagnosis with what to try. "Open issue" opens the bug form prefilled and
 copies the report; with it, the debug log and the topic dump are not needed.
 For an appliance with missing features, "Create device profile" and a learn
 recording go into the *Device support* form. Passwords and keys are never in
-a report; the public variant hashes the haId, serial numbers, addresses and
-names. The newest 20 reports per kind are kept in `/data/diagreports`.
+a report; the public variant hashes the haId, serial numbers, addresses, the
+appliances' names, the broker and the logins. The newest 20 reports per kind are kept in `/data/diagreports`.
 
 Over MQTT (maintenance on): publish an appliance's name to
 `<name>/maintenance/set/report` to cut its device profile, and watch the

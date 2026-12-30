@@ -15,6 +15,7 @@ import (
 	"embed"
 	"log/slog"
 	"net/http"
+	"net/netip"
 
 	"github.com/SukramJ/go-bridgeui"
 	"github.com/SukramJ/go-bridgeui/diagreport"
@@ -48,6 +49,11 @@ type Config struct {
 	// User / Password enable HTTP Basic auth when either is non-empty.
 	User     string
 	Password string
+	// AllowedHosts, TrustedProxies and AllowedPeers say who may open the
+	// page (go-bridgeui's Options of the same names).
+	AllowedHosts   []string
+	TrustedProxies []netip.Prefix
+	AllowedPeers   []netip.Prefix
 	// App is the daemon's configuration, shown sanitised under System.
 	App *config.Config
 	// Reports enables the diagnostics section; nil hides it.
@@ -92,14 +98,17 @@ func New(cfg Config, store *state.Store, dispatch Dispatcher, version VersionInf
 	a.problems.OnAdd = a.notifier.Notify
 	r := &routes{store: store, dispatch: dispatch, version: version, logger: logger}
 	return bridgeui.New(bridgeui.Options{
-		Bind:         cfg.Bind,
-		User:         cfg.User,
-		Password:     cfg.Password,
-		Realm:        "homeconnect2mqtt",
-		Logger:       logger,
-		Language:     app.Language,
-		Layout:       layout,
-		Translations: tr,
+		Bind:           cfg.Bind,
+		User:           cfg.User,
+		Password:       cfg.Password,
+		AllowedHosts:   cfg.AllowedHosts,
+		TrustedProxies: cfg.TrustedProxies,
+		AllowedPeers:   cfg.AllowedPeers,
+		Realm:          "homeconnect2mqtt",
+		Logger:         logger,
+		Language:       app.Language,
+		Layout:         layout,
+		Translations:   tr,
 		// docs/08-web-api.md: /api/health is a readiness probe.
 		HealthProbe: true,
 		Routes:      r.register,

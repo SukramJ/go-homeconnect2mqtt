@@ -15,6 +15,7 @@ import (
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/diag"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/slug"
 )
 
 // The command refusals a report tells apart, beside ErrFeatureNotFound and
@@ -70,9 +71,11 @@ func (d *Device) model() string {
 	return strings.TrimSpace(info.Brand + " " + info.Model)
 }
 
-// identify names the device's identifiers in rec.
-func (d *Device) identify(rec *diagreport.Recorder) {
-	rec.Identify("device", d.name, d.haID, d.host)
+// identify names the device's identifiers and those of the configuration in
+// rec.
+func (b *Bridge) identify(rec *diagreport.Recorder, d *Device) {
+	rec.Identify("device", d.name, slug.Slug(d.name), d.haID, d.host)
+	diag.IdentifyConfig(rec, b.cfg)
 }
 
 // noteDrop records that d's established connection ended.
@@ -109,7 +112,7 @@ func (b *Bridge) connAttempt(d *Device) func(context.Context) (context.Context, 
 		}
 		begin.Trigger = trigger
 		rec := b.reports.Begin(diagreport.KindConnection, begin)
-		d.identify(rec)
+		b.identify(rec, d)
 		rec.Env("connection_type", d.connType)
 		st := rec.Step(diag.StepConnect, diagreport.Attr{Key: "connection_type", Value: d.connType})
 		return rec.Context(ctx), func(err error) {
@@ -139,7 +142,7 @@ func (b *Bridge) reportCommand(d *Device, req setRequest, event string, err erro
 	rec := b.reports.Begin(diagreport.KindCommand, diagreport.Begin{
 		Subject: d.name, Model: d.model(), Trigger: "set", History: commandHistory, KeepLog: true,
 	})
-	d.identify(rec)
+	b.identify(rec, d)
 	st := rec.Step("set",
 		diagreport.Attr{Key: "topic", Value: req.topic},
 		diagreport.Attr{Key: "payload", Value: req.payload},

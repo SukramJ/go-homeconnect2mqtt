@@ -254,4 +254,5 @@ automatically (FK-4) and gates writes on the appliance's current write window
 - Secrets (`psk64`/`iv64`, serial number, MAC, deviceID) are **never** published
   to MQTT or logged in clear text. Keep `devices.yaml` and the profile ZIP local.
 - The optional web UI binds to `127.0.0.1` by default; if you expose it, set
-  `WEB_USER`/`WEB_PASSWORD` or put it behind a reverse proxy.
+  `WEB_USER`/`WEB_PASSWORD` or put it behind a reverse proxy, whose name then
+  belongs into `WEB_ALLOWED_HOSTS`.

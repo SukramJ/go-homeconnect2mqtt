@@ -10,10 +10,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/bridge"
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/config"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/state"
 )
@@ -222,5 +225,54 @@ func TestVersionEndpoint(t *testing.T) {
 	code, m := getJSON(t, ts.URL+"/api/version")
 	if code != 200 || m["version"] != "0.1.0" {
 		t.Errorf("version = %d %v", code, m["version"])
+	}
+}
+
+// The three options reach the server. Bite: drop one of them from New.
+func TestWhoMayOpenThePage(t *testing.T) {
+	supervisor := []netip.Prefix{netip.MustParsePrefix("172.30.32.2/32")}
+	addon := Config{TrustedProxies: supervisor, AllowedPeers: supervisor}
+	for _, tc := range []struct {
+		name       string
+		cfg        Config
+		host, from string
+		want       int
+	}{
+		{"by address", Config{}, "192.0.2.10:8080", "192.0.2.50:50000", http.StatusOK},
+		{"by an unknown name", Config{}, "nas.local:8080", "192.0.2.50:50000", http.StatusForbidden},
+		{"by an allowed name", Config{AllowedHosts: []string{"nas.local"}}, "nas.local:8080", "192.0.2.50:50000", http.StatusOK},
+		{"add-on, Ingress", addon, "ha.example.org", "172.30.32.2:50000", http.StatusOK},
+		{"add-on, another container", addon, "172.30.33.5:8080", "172.30.33.4:50000", http.StatusForbidden},
+	} {
+		srv := New(tc.cfg, state.New(), stubDispatch{}, VersionInfo{}, nil, nil)
+		for _, path := range []string{"/", "/api/devices"} {
+			req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
+			req.Host, req.RemoteAddr = tc.host, tc.from
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Errorf("%s, %s: %d, want %d", tc.name, path, rec.Code, tc.want)
+			}
+		}
+	}
+}
+
+// The add-on publishes no port and serves Home Assistant's Ingress only.
+func TestAddonServesIngressOnly(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile("../../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(b), "\r\n", "\n")
+	}
+	sh, manifest := read("script/run.sh"), read("addon/config.yaml")
+	for _, key := range []string{"WEB_TRUSTED_PROXIES", "WEB_ALLOWED_PEERS"} {
+		if want := "\nexport " + config.EnvPrefix + key + "=\"172.30.32.2/32\"\n"; !strings.Contains(sh, want) {
+			t.Errorf("script/run.sh lacks %s", want)
+		}
+	}
+	if !strings.Contains(manifest, "\ningress: true\n") || strings.Contains(manifest, "\nports:") {
+		t.Error("addon/config.yaml: want ingress and no ports")
 	}
 }

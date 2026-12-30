@@ -106,6 +106,19 @@ type Config struct {
 	WebBind     string `yaml:"WEB_BIND"`
 	WebUser     string `yaml:"WEB_USER"`
 	WebPassword string `yaml:"WEB_PASSWORD"`
+	// WebAllowedHosts are the names the page is opened by, without a port.
+	// Without credentials the page answers its IP address, localhost and
+	// these names. A YAML list; the env override is comma-separated,
+	// here and in the two keys below.
+	WebAllowedHosts []string `yaml:"WEB_ALLOWED_HOSTS"`
+	// WebTrustedProxies are the addresses or CIDR prefixes of proxies that
+	// sign their users in and may name any host, such as Home Assistant's
+	// Ingress; read them through [Config.TrustedProxies].
+	WebTrustedProxies []string `yaml:"WEB_TRUSTED_PROXIES"`
+	// WebAllowedPeers are the addresses or CIDR prefixes that may connect to
+	// the page; empty means every address. Read them through
+	// [Config.AllowedPeers].
+	WebAllowedPeers []string `yaml:"WEB_ALLOWED_PEERS"`
 
 	// --- Misc ---
 	Language string `yaml:"LANGUAGE"`

@@ -63,6 +63,18 @@ WEB_ENABLE: false
 WEB_BIND: "127.0.0.1:8080"
 WEB_USER: ""
 WEB_PASSWORD: ""
+# Who may open the page. Without WEB_USER and WEB_PASSWORD it answers its IP
+# address and localhost only.
+# WEB_ALLOWED_HOSTS:         # Names the page is opened by, without port; needed when
+#   - nas.local              # it is opened by a name or through a reverse proxy without
+#                            # credentials. Env: comma-separated, e.g.
+#                            # HC2M_WEB_ALLOWED_HOSTS=nas.local,bridge
+# WEB_TRUSTED_PROXIES:       # Addresses or CIDR prefixes of proxies that sign their
+#   - 172.30.32.2            # users in and may pass on any name (Home Assistant's
+#                            # Ingress; the add-on sets it)
+# WEB_ALLOWED_PEERS:         # Addresses or CIDR prefixes that may connect at all;
+#   - 192.0.2.0/24           # empty = every address. A health check in the same
+#                            # container needs 127.0.0.0/8 here
 
 # --- Misc ---
 LANGUAGE: "de"          # de | en

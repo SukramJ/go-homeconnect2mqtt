@@ -30,11 +30,12 @@ func (b *Bridge) Onboarding() *Onboarding { return &Onboarding{b: b} }
 // profile describes, its current value and what discovery makes of it.
 // Home Connect support is profile-driven, so every appliance with a
 // profile is known; a feature without a catalogue entry is generic.
-func (o *Onboarding) DeviceProfile(_ context.Context, device string) (string, diagreport.DeviceProfile, error) {
+func (o *Onboarding) DeviceProfile(ctx context.Context, device string) (string, diagreport.DeviceProfile, error) {
 	d, ok := o.b.deviceByName(device)
 	if !ok {
 		return "", diagreport.DeviceProfile{}, fmt.Errorf("%w: %s", ErrDeviceNotFound, device)
 	}
+	o.b.identify(diagreport.FromContext(ctx), d)
 	info := d.app.Info()
 	p := diagreport.DeviceProfile{
 		Known: true,
@@ -131,7 +132,7 @@ func (o *Onboarding) Watch(_ context.Context, device string, rec *diagreport.Rec
 		return nil, 0, nil, fmt.Errorf("%w: %s", ErrDeviceNotFound, device)
 	}
 	rec.SetModel(d.model())
-	d.identify(rec)
+	o.b.identify(rec, d)
 	last := map[int]string{} // from watch on, only the callback uses it
 	var baseline []diagreport.Attr
 	for _, e := range d.app.Entities() {

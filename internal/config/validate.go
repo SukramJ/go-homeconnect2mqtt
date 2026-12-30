@@ -21,7 +21,12 @@ var allowedDiscovery = map[string]bool{"full": true, "curated": true}
 
 // ValidationError aggregates every problem found in a single pass so the
 // operator sees all of them at once instead of fixing one per restart.
-type ValidationError struct{ Issues []string }
+type ValidationError struct {
+	Issues []string
+	// Config is the refused configuration when [Load] read it, so that a
+	// report of the failed start can name what identifies the home.
+	Config *Config
+}
 
 // Error implements error.
 func (e *ValidationError) Error() string {
@@ -91,6 +96,7 @@ func Validate(c *Config) error {
 		if (c.WebUser == "") != (c.WebPassword == "") {
 			add("WEB_USER and WEB_PASSWORD must both be set or both empty")
 		}
+		issues = append(issues, webAccessIssues(c)...)
 	}
 
 	if !allowedLanguages[c.Language] {
