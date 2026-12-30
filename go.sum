@@ -1,5 +1,5 @@
-github.com/SukramJ/go-bridgeui v0.10.0 h1:xm5gJeLkeyI+X/D+xi7aiknddyX1gbUvkSM84xb6HhI=
-github.com/SukramJ/go-bridgeui v0.10.0/go.mod h1:bz2sZBs7mannDbTXXcvbgkQVDbn2JsVfRIGVNLP4qCE=
+github.com/SukramJ/go-bridgeui v0.11.0 h1:Imh+7bnRmAgJAU0mL9eQk2UzCeqPh8iDA8b3k4Zm0iw=
+github.com/SukramJ/go-bridgeui v0.11.0/go.mod h1:bz2sZBs7mannDbTXXcvbgkQVDbn2JsVfRIGVNLP4qCE=
 github.com/coder/websocket v1.8.17 h1:nA5x7JVYEZI8GU0EG97skw9fhLA7pmsODOSM8En1JdU=
 github.com/coder/websocket v1.8.17/go.mod h1:slZlZ2RCpBuY7SoXP2ua+STdhFHqyi8S9HbNrP06H18=
 golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=
