@@ -7,18 +7,14 @@ name: "Docker: Build and Push"
 # GitHub Container Registry (ghcr.io). Triggered on tag pushes (cutting
 # a release) and manually via workflow_dispatch (ad-hoc rebuilds). The
 # image is tagged :latest plus the bare semver (leading 'v' stripped).
-# A pull request that changes the Dockerfile or this workflow builds both
-# platforms without pushing. The build is cgo + OpenSSL (-tags tlspsk), so
+# A pull request does not start this workflow, which may write packages; it is
+# built by docker-check.yml. The build is cgo + OpenSSL (-tags tlspsk), so
 # arm64 compiles under QEMU and takes longer than amd64.
 # yamllint disable-line rule:truthy
 on:
   push:
     tags:
       - '**'
-  pull_request:
-    paths:
-      - Dockerfile
-      - .github/workflows/docker-build-push.yml
   workflow_dispatch:
     inputs:
       tag:
@@ -45,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Fetch full history so git-describe can resolve the version.
           fetch-depth: 0
@@ -66,26 +62,25 @@ jobs:
           echo "Publishing ${IMAGE}:${VERSION} and ${IMAGE}:latest"
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
           platforms: ${{ env.PLATFORMS }}
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           provenance: false
           build-args: |
             VERSION=${{ env.VERSION }}
