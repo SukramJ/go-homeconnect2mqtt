@@ -25,7 +25,7 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 - Every diagnostic report names the broker, the logins, the computer, the home
   directory and your own names as identifiers, so its public form hides them
   wherever they appear, also when the start failed.
-- Library updates: go-bridgeui v0.10.0, go-hamqtt v0.46.0, go-mqtt v1.10.0.
+- Library updates: go-bridgeui v0.11.0, go-hamqtt v0.46.0, go-mqtt v1.10.0.
 
 ### Fixed
 
