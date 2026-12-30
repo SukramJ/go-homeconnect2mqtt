@@ -130,10 +130,25 @@ Notes:
   stayed offline).
 - **Web UI:** it binds `127.0.0.1:8080` by default; inside a container set
   `WEB_BIND: "0.0.0.0:8080"` and publish the port. Set `WEB_USER` /
-  `WEB_PASSWORD` when the port is reachable from your network.
+  `WEB_PASSWORD` when the port is reachable from your network. Without them the
+  page answers its IP address and `localhost` only; see
+  [Who may open the web UI](#who-may-open-the-web-ui).
 - **Restarts:** with a restart policy (`--restart`, `restart:`) the daemon's
   `maintenance/set/restart` topic works as intended. Without one, set
   `HC2M_SUPERVISED=0` (see [Maintenance](#maintenance)).
+
+## Who may open the web UI
+
+With `WEB_USER` and `WEB_PASSWORD` the page asks for them, whatever name it is
+opened by. Without them it answers its IP address and `localhost`, and any other
+name gets a 403. These keys, lists in `config.yaml` and comma-separated in the
+environment (`HC2M_WEB_ALLOWED_HOSTS=nas.local,bridge`), are empty by default:
+
+| Key | Set it when |
+|---|---|
+| `WEB_ALLOWED_HOSTS` | you open the page by a name (`http://nas.local:8080`, a container's name, monitoring included) or through a reverse proxy, without credentials: that name, without the port |
+| `WEB_TRUSTED_PROXIES` | a proxy signs its users in and passes on any name, such as Home Assistant's Ingress: its address or CIDR prefix. The add-on sets it |
+| `WEB_ALLOWED_PEERS` | only some addresses may connect at all: addresses or CIDR prefixes. A health check in the same container then needs `127.0.0.0/8` in it |
 
 ## MQTT topics
 
@@ -255,9 +270,11 @@ switches it off (and `<name>/info` says so).
 | `<name>/maintenance/report` | retained head of the newest diagnostic report (`id`, `kind`, `subject`, `model`, `trigger`, `start`, `end`, `outcome`, `code`, `responsibility`, `summary`), published when a report is kept — for a Home Assistant notification |
 
 Whether a supervisor restarts the daemon is answered by `HC2M_SUPERVISED`
-(`1`/`true` or `0`/`false`) when it is set, and otherwise detected: systemd,
-Kubernetes or a container count as supervised. A container started without a
-restart policy is detected as supervised too — set `HC2M_SUPERVISED=0` there.
+(`1`/`true` or `0`/`false`) when it is set, and otherwise detected: Kubernetes
+or a container count as supervised. A container started without a restart policy
+is detected as supervised too — set `HC2M_SUPERVISED=0` there. systemd is not
+detected, because a unit may leave a clean exit alone: give yours
+`Restart=always` and `Environment=HC2M_SUPERVISED=1`.
 The Home Assistant add-on sets it to `0`, because the Supervisor does not
 restart an add-on that exits cleanly.
 

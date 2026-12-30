@@ -84,6 +84,11 @@ export HC2M_DEBUG="$(bashio::config 'debug')"
 # --- Diagnostic web UI / Ingress (bind 0.0.0.0 so the Ingress proxy reaches it) ---
 export HC2M_WEB_ENABLE="$(bashio::config 'web_enable')"
 export HC2M_WEB_BIND="0.0.0.0:8080"
+# 172.30.32.2 is the Supervisor, from which the Ingress proxy connects. It may
+# pass on any host name, and no other address is served: the page has no
+# password of its own here.
+export HC2M_WEB_TRUSTED_PROXIES="172.30.32.2/32"
+export HC2M_WEB_ALLOWED_PEERS="172.30.32.2/32"
 
 # --- Operator drop folder: make sure /share/homeconnect exists so the profile
 # ZIP (or pre-parsed <haId>.json files) has an obvious place to be copied to.

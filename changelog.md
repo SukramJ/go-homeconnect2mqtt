@@ -5,6 +5,36 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Added
+
+- `WEB_ALLOWED_HOSTS`, `WEB_TRUSTED_PROXIES` and `WEB_ALLOWED_PEERS` say who may
+  open the web UI (README, *Who may open the web UI*). All three are empty by
+  default.
+
+### Changed
+
+- **You may have to act on this.** Without `WEB_USER` and `WEB_PASSWORD` the web
+  UI answers its IP address and `localhost` only. If you open it by a name or
+  through a reverse proxy, put the name into `WEB_ALLOWED_HOSTS` or set both
+  credentials; until then it answers 403. The add-on needs nothing.
+- **You may have to act on this.** If the bridge runs as a systemd unit of your
+  own, `maintenance/set/restart` is accepted only with
+  `Environment=HC2M_SUPERVISED=1`; the unit also needs `Restart=always`.
+- The add-on's web UI answers Home Assistant's Ingress only, no other add-on or
+  container.
+- Every diagnostic report names the broker, the logins, the computer, the home
+  directory and your own names as identifiers, so its public form hides them
+  wherever they appear, also when the start failed.
+- Library updates: go-bridgeui v0.10.0, go-hamqtt v0.46.0, go-mqtt v1.10.0.
+
+### Fixed
+
+- Text given as an environment variable or as an add-on option stays as typed: a
+  password, a login or a topic that looks like a number or a switch was
+  rewritten, `007` to `7`, `1.50` to `1.5`, `TRUE` to `true`. If your
+  `HC2M_MQTT_TOPIC` or `HC2M_HASS_BASE_TOPIC` does, the bridge now uses it as you
+  typed it: set the shorter form to keep the topics you have.
+
 ## [0.25.0] - 2026-12-24
 
 ### Changed

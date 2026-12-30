@@ -4,6 +4,7 @@
 package diag
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -119,10 +120,17 @@ func Environment(cfg func() *config.Config, devices func() []string) func() []di
 }
 
 // Secrets are the secret values of the running configuration the
-// redactor must know: the two passwords and every appliance's keys.
+// redactor must know: the passwords, one in MQTT_SERVER included, and every
+// appliance's keys.
 func Secrets(cfg *config.Config, keys ...string) []string {
-	out := make([]string, 0, 2+len(keys))
+	out := make([]string, 0, 4+len(keys))
 	out = append(out, cfg.MQTTPassword, cfg.WebPassword)
+	if _, _, pw := splitServer(cfg.MQTTServer); pw != "" {
+		out = append(out, pw)
+		if plain, err := url.PathUnescape(pw); err == nil && plain != pw {
+			out = append(out, plain)
+		}
+	}
 	return append(out, keys...)
 }
 

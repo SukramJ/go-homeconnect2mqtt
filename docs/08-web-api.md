@@ -23,6 +23,10 @@
 - **Bind:** `WEB_BIND` (default `127.0.0.1:8080`, localhost-only).
 - **Auth:** HTTP Basic when `WEB_USER` or `WEB_PASSWORD` is set; otherwise open
   (e.g. behind a reverse proxy / in a trusted LAN). Applies to **all** `/api/*` routes including SSE.
+- **Host:** without credentials a request must name the IP address, `localhost` or a name in
+  `WEB_ALLOWED_HOSTS`, or come from a proxy in `WEB_TRUSTED_PROXIES`; otherwise `403`. With
+  `WEB_ALLOWED_PEERS` set, a request from any other address gets a `403` too. These two answers are
+  go-bridgeui's and not the error object of §2.3.
 - **Content-Type:** Requests/responses `application/json; charset=utf-8`; SSE
   `text/event-stream`.
 - **Encoding:** UTF-8. Timestamps **RFC 3339 / ISO 8601 UTC** (`2026-06-23T20:15:04Z`).

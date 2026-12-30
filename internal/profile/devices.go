@@ -39,7 +39,9 @@ type devicesFile struct {
 	Devices []DeviceConfig `yaml:"devices"`
 }
 
-// LoadDevices reads and validates the devices file.
+// LoadDevices reads and validates the devices file. It returns the entries
+// along with an error about one of them: a report of the failed start names
+// what identifies the home by them.
 func LoadDevices(path string) ([]DeviceConfig, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // operator-supplied path
 	if err != nil {
@@ -52,6 +54,11 @@ func LoadDevices(path string) ([]DeviceConfig, error) {
 	if len(df.Devices) == 0 {
 		return nil, fmt.Errorf("profile: devices file %s has no devices", path)
 	}
+	return df.Devices, checkDevices(df.Devices)
+}
+
+// checkDevices validates the entries and upper-cases their connection types.
+func checkDevices(devices []DeviceConfig) error {
 	seen := map[string]bool{}
 	// The SECOND uniqueness rule, and the one that costs entities when it
 	// is missing. Two names that are merely different are fine; two names
@@ -68,22 +75,22 @@ func LoadDevices(path string) ([]DeviceConfig, error) {
 	// connection. Before tombstones existed this collision was confusing
 	// but inert, which is why the guard checked the raw name.
 	byNodeID := map[string]string{}
-	for i := range df.Devices {
-		d := &df.Devices[i]
+	for i := range devices {
+		d := &devices[i]
 		d.ConnectionType = ConnectionType(strings.ToUpper(string(d.ConnectionType)))
 		if d.Name == "" {
-			return nil, fmt.Errorf("profile: device #%d has no name", i)
+			return fmt.Errorf("profile: device #%d has no name", i)
 		}
 		if err := validateDeviceName(d.Name); err != nil {
-			return nil, fmt.Errorf("profile: device #%d: %w", i, err)
+			return fmt.Errorf("profile: device #%d: %w", i, err)
 		}
 		if seen[d.Name] {
-			return nil, fmt.Errorf("profile: duplicate device name %q", d.Name)
+			return fmt.Errorf("profile: duplicate device name %q", d.Name)
 		}
 		seen[d.Name] = true
 		node := slug.Slug(d.Name)
 		if first, clash := byNodeID[node]; clash {
-			return nil, fmt.Errorf(
+			return fmt.Errorf(
 				"profile: device names %q and %q both become Home Assistant node id %q: "+
 					"they would share one discovery document, one unique_id namespace and one "+
 					"removal memory, and would delete each other's entities on every pass",
@@ -92,19 +99,19 @@ func LoadDevices(path string) ([]DeviceConfig, error) {
 		}
 		byNodeID[node] = d.Name
 		if d.HaID != "" && !ValidHaID(d.HaID) {
-			return nil, fmt.Errorf("profile: device %q has an invalid haid %q", d.Name, d.HaID)
+			return fmt.Errorf("profile: device %q has an invalid haid %q", d.Name, d.HaID)
 		}
 		if d.ConnectionType != ConnectionAES && d.ConnectionType != ConnectionTLS {
-			return nil, fmt.Errorf("profile: device %q has invalid connection_type %q", d.Name, d.ConnectionType)
+			return fmt.Errorf("profile: device %q has invalid connection_type %q", d.Name, d.ConnectionType)
 		}
 		if d.PSK64 == "" {
-			return nil, fmt.Errorf("profile: device %q is missing psk64", d.Name)
+			return fmt.Errorf("profile: device %q is missing psk64", d.Name)
 		}
 		if d.ConnectionType == ConnectionAES && d.IV64 == "" {
-			return nil, fmt.Errorf("profile: AES device %q is missing iv64", d.Name)
+			return fmt.Errorf("profile: AES device %q is missing iv64", d.Name)
 		}
 	}
-	return df.Devices, nil
+	return nil
 }
 
 // SaveDescriptionJSON writes a parsed description to a cache file.

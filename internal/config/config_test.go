@@ -5,6 +5,8 @@ package config
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -370,6 +372,76 @@ func TestHASSBirthTopic(t *testing.T) {
 		_, err := Load(strings.NewReader("MQTT_SERVER: tcp://h:1883\n"), mapEnv{EnvPrefix + "HASS_BIRTH_TOPIC": bad})
 		if err == nil || !strings.Contains(err.Error(), "HASS_BIRTH_TOPIC") {
 			t.Errorf("HASS_BIRTH_TOPIC %q: err = %v, want a refusal naming the key", bad, err)
+		}
+	}
+}
+
+// The keys that say who may open the page load from the file and from the
+// environment, where a list is comma-separated; a bare address is a prefix of
+// one address, and unset means none.
+func TestWebAccessKeys(t *testing.T) {
+	const base = "MQTT_SERVER: tcp://h:1883\nWEB_ENABLE: true\n"
+	yaml := base + "WEB_ALLOWED_HOSTS: [nas.local, \" bridge \"]\n" +
+		"WEB_TRUSTED_PROXIES: [172.30.32.2, \"2001:db8::/64\"]\nWEB_ALLOWED_PEERS: [127.0.0.0/8, \"::ffff:192.0.2.1\"]\n"
+	env := mapEnv{
+		"HC2M_WEB_ALLOWED_HOSTS": "nas.local, bridge,", "HC2M_WEB_TRUSTED_PROXIES": "172.30.32.2,2001:db8::/64",
+		"HC2M_WEB_ALLOWED_PEERS": "127.0.0.0/8 , 192.0.2.1",
+	}
+	load := func(yaml string, env Env) *Config {
+		t.Helper()
+		c, err := Load(strings.NewReader(yaml), env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	for name, c := range map[string]*Config{"file": load(yaml, nil), "env": load(base, env)} {
+		if got := fmt.Sprint(c.WebAllowedHosts); got != "[nas.local bridge]" {
+			t.Errorf("%s: hosts %s", name, got)
+		}
+		if got := fmt.Sprint(c.TrustedProxies()); got != "[172.30.32.2/32 2001:db8::/64]" {
+			t.Errorf("%s: proxies %s", name, got)
+		}
+		if got := fmt.Sprint(c.AllowedPeers()); got != "[127.0.0.0/8 192.0.2.1/32]" {
+			t.Errorf("%s: peers %s", name, got)
+		}
+	}
+	// An empty variable clears the list of the file.
+	c := load(yaml, mapEnv{"HC2M_WEB_ALLOWED_HOSTS": "", "HC2M_WEB_TRUSTED_PROXIES": "", "HC2M_WEB_ALLOWED_PEERS": ""})
+	if c.WebAllowedHosts != nil || c.TrustedProxies() != nil || c.AllowedPeers() != nil {
+		t.Errorf("empty: %q %v %v", c.WebAllowedHosts, c.TrustedProxies(), c.AllowedPeers())
+	}
+}
+
+func TestWebAccessKeysAreValidated(t *testing.T) {
+	for line, want := range map[string]string{
+		`WEB_ALLOWED_HOSTS: ["nas.local:8080"]`:       `WEB_ALLOWED_HOSTS takes names without scheme, port or wildcard, got "nas.local:8080"`,
+		`WEB_ALLOWED_HOSTS: ["*.local"]`:              `got "*.local"`,
+		`WEB_TRUSTED_PROXIES: [127.0.0.1, nas.local]`: `WEB_TRUSTED_PROXIES takes addresses and CIDR prefixes such as 192.0.2.10 or 192.0.2.0/24, got "nas.local"`,
+		`WEB_ALLOWED_PEERS: [192.0.2.0/33]`:           `WEB_ALLOWED_PEERS takes addresses and CIDR prefixes such as 192.0.2.10 or 192.0.2.0/24, got "192.0.2.0/33"`,
+	} {
+		_, err := Load(strings.NewReader("MQTT_SERVER: tcp://h:1883\nWEB_ENABLE: true\n"+line+"\n"), nil)
+		ve, ok := errors.AsType[*ValidationError](err)
+		if !ok || len(ve.Issues) != 1 || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", line, err, want)
+		} else if ve.Config == nil || ve.Config.MQTTServer != "tcp://h:1883" {
+			t.Errorf("%s: the error lacks the configuration", line)
+		}
+		if _, err := Load(strings.NewReader("MQTT_SERVER: tcp://h:1883\n"+line+"\n"), nil); err != nil {
+			t.Errorf("%s without the page: %v", line, err)
+		}
+	}
+}
+
+// The template lists the keys.
+func TestWebAccessKeysInTheTemplate(t *testing.T) {
+	b, err := os.ReadFile("../../config-template.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"WEB_ALLOWED_HOSTS", "WEB_TRUSTED_PROXIES", "WEB_ALLOWED_PEERS"} {
+		if !strings.Contains(string(b), "\n# "+key+":") {
+			t.Errorf("config-template.yaml lacks %s", key)
 		}
 	}
 }
