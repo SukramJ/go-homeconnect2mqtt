@@ -120,6 +120,10 @@ So this project
   advanced,
 - starts both chains anew for each connection.
 
+A connection that ended with an error is closed at once, without a closing
+handshake. An orderly end sends a close frame and waits for the appliance's for
+at most five seconds (`wsLink`).
+
 ---
 
 ## 4. TLS with a pre-shared key

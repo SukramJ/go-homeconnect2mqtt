@@ -14,6 +14,10 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   `offline` after `HANDSHAKE_TIMEOUT` and is tried again, and the daemon stops
   at once while it waits for one. The report of such an attempt has the code
   `init-timeout`.
+- Closing a connection to an appliance no longer waits for the appliance: after
+  a failed check or read it ends at once, otherwise with a close frame and
+  within five seconds. An appliance that announced data and did not send it kept
+  its worker from reconnecting.
 
 ## [0.26.0] - 2026-12-30
 
