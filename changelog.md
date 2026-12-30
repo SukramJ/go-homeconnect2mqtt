@@ -18,6 +18,11 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   a failed check or read it ends at once, otherwise with a close frame and
   within five seconds. An appliance that announced data and did not send it kept
   its worker from reconnecting.
+- On an appliance with the command `BSH.Common.Command.StartProgram`, a request
+  that names a program starts that program or fails. The command starts what is
+  selected at the appliance, so the bridge now selects the program first and
+  sends the command once the appliance reports it as selected. The start button
+  still starts the program that is selected.
 
 ### Changed
 

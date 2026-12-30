@@ -66,7 +66,13 @@ appliances the start button is missing or unavailable (HA no. 201, 400).
 1. `Hob` and `Cooktop`: `POST /ro/selectedProgram`. A hob was reported to start
    its program with this request alone (HA no. 385).
 2. An appliance with the feature `BSH.Common.Command.StartProgram`: that
-   command. It starts the program that is chosen at the appliance.
+   command. It starts the program that is chosen at the appliance and cannot
+   name one. A start that names a program therefore first chooses it with
+   `POST /ro/selectedProgram` and waits, for as long as a command may take,
+   until the appliance reports it as `BSH.Common.Root.SelectedProgram`. If the
+   appliance refuses, does not report it or has no such feature, nothing is
+   started and the request fails. The start button names no program and sends
+   the command alone. Choosing and then starting was not tried on hardware.
 3. Any other: `POST /ro/activeProgram` with the program.
 4. Stopping is `DELETE /ro/activeProgram`, and so is `FanOff` of a hood. An
    issue reports 500 for switching the fan off another way (HA no. 386). On a

@@ -460,9 +460,16 @@ func (b *Bridge) startSelectedProgram(ctx context.Context, d *Device) error {
 	if !ok || sel == "" {
 		return refuse("bridge.no_program_selected", fmt.Errorf("%w: no program is selected", ErrNoProgram))
 	}
-	uid, err := b.namedProgram(d, sel)
-	if err != nil {
-		return err
+	if b.startStrategy(d) == homeconnect.StartCommand {
+		_, err := d.app.StartSelected(ctx)
+		return programCallError("start", err)
+	}
+	uid, ok := d.app.SelectedProgram()
+	if !ok {
+		var err error
+		if uid, err = b.namedProgram(d, sel); err != nil {
+			return err
+		}
 	}
 	return b.startProgram(ctx, d, uid)
 }
@@ -537,7 +544,7 @@ func progNorm(s string) string {
 
 // startStrategy picks the start path for a device: a hob gets the
 // program posted to selectedProgram, a device with the command StartProgram
-// gets that command, every other one a post to activeProgram.
+// gets that command after a selection, every other one a post to activeProgram.
 func (b *Bridge) startStrategy(d *Device) homeconnect.ProgramStartStrategy {
 	if strings.EqualFold(d.app.Info().Type, "Hob") || strings.EqualFold(d.app.Info().Type, "Cooktop") {
 		return homeconnect.StartHob

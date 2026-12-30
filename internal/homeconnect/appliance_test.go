@@ -200,7 +200,7 @@ func TestStartProgramHobUsesSelected(t *testing.T) {
 	}
 }
 
-func TestStartProgramCommand(t *testing.T) {
+func TestStartSelectedSendsTheCommand(t *testing.T) {
 	// Add a StartProgram command to the description.
 	dd := `<?xml version="1.0"?><device>
       <description><type>Oven</type><brand>B</brand><model>M</model><version>2</version></description>
@@ -212,8 +212,8 @@ func TestStartProgramCommand(t *testing.T) {
 	d, _ := profile.ParseDescription([]byte(dd), []byte(fm), nil)
 	fs := &fakeSession{writeResp: &Message{Action: ActionResponse}}
 	a := NewAppliance(fs, d, nil)
-	if _, err := a.StartProgram(context.Background(), 0, nil, StartCommand); err != nil {
-		t.Fatalf("StartProgram command: %v", err)
+	if _, err := a.StartSelected(context.Background()); err != nil {
+		t.Fatalf("StartSelected: %v", err)
 	}
 	if len(fs.written) != 1 || fs.written[0][0]["uid"] != 0x0503 {
 		t.Errorf("command start should write command uid: %+v", fs.written)
