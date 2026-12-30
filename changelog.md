@@ -5,6 +5,8 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-30
+
 ### Fixed
 
 - An attempt to connect always ends: `HANDSHAKE_TIMEOUT` also covers the dial
