@@ -14,8 +14,9 @@ import (
 // The session's failures a diagnostic report tells apart. Their texts are
 // the ones the session has always logged.
 var (
-	// ErrHandshakeTimeout: the appliance sent no /ei/initialValues within
-	// the handshake timeout (docs/01-protocol.md §6.1).
+	// ErrHandshakeTimeout: the appliance accepted the connection, and did
+	// not open the WebSocket or sent no /ei/initialValues within the
+	// handshake timeout (docs/01-protocol.md §6.1).
 	ErrHandshakeTimeout = errors.New("homeconnect: handshake timeout awaiting initialValues")
 	// ErrConnectionClosed: the connection ended while a request waited for
 	// its response.

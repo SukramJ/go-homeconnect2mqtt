@@ -304,11 +304,19 @@ FK-5).
 
 | State | Meaning |
 |---|---|
-| `connecting` | an attempt runs, from the dial to the first values |
+| `connecting` | an attempt runs, from the dial to the first values; for how long at most is below |
 | `connected` | the session is open |
 | `reconnecting` | an open connection was lost |
 | `offline` | the attempt failed; the next one follows |
 | `closing`, `closed` | the daemon ends |
+
+Each step of an attempt has a limit: the dial with the upgrade gets
+`HANDSHAKE_TIMEOUT` (60 seconds by default), the wait for the appliance's first
+message (§6.1) the same again, and each request `SEND_TIMEOUT` (20 seconds). The
+attempt as a whole ends after the sum of them, two times `HANDSHAKE_TIMEOUT` and
+seven times `SEND_TIMEOUT` (`ConnectLimit`), 260 seconds by default. So an
+address that accepts a connection and then stays silent is `offline` after one
+minute, and is tried again like any other.
 
 The wait after a failed attempt starts at `RECONNECT_INITIAL` and doubles up to
 `RECONNECT_MAX`, with a random part of up to `RECONNECT_JITTER` in both

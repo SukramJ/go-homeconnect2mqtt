@@ -20,9 +20,11 @@ import (
 
 // SessionConfig parameterises a session.
 type SessionConfig struct {
-	AppName          string
-	AppID            string
-	SendTimeout      time.Duration
+	AppName     string
+	AppID       string
+	SendTimeout time.Duration
+	// HandshakeTimeout bounds the dial, up to the open WebSocket, and after
+	// it the wait for the appliance's first message.
 	HandshakeTimeout time.Duration
 	// Heartbeat is the interval of the active WebSocket ping probe
 	// (docs/01-protocol.md §1). Zero disables the probe; drops are then
@@ -115,13 +117,27 @@ func (s *Session) ServiceVersion(service string) (int, bool) {
 	return v, ok
 }
 
+// initRequests is the largest number of requests one attempt waits for: the
+// five of docs/01-protocol.md §6.2 and the two of §6.3.
+const initRequests = 7
+
+// ConnectLimit is the longest an attempt can take when every step of it uses
+// up its own timeout: the dial, the wait for the first message and each
+// request. It bounds the attempt as a whole (ReconnectConfig.ConnectTimeout).
+func ConnectLimit(handshake, send time.Duration) time.Duration {
+	return 2*handshake + initRequests*send
+}
+
 // Connect dials the socket, starts the receive loop and runs the full
 // handshake. It returns once the appliance is CONNECTED and post-init has
 // been attempted. A failed handshake tears the connection down again: no
 // goroutine or socket survives a failed attempt (docs/05-resilience.md).
 func (s *Session) Connect(ctx context.Context) error {
 	s.teardownCurrent()
-	if err := s.socket.Connect(ctx); err != nil {
+	dialCtx, dialed := context.WithTimeout(ctx, s.cfg.HandshakeTimeout)
+	err := s.socket.Connect(dialCtx)
+	dialed()
+	if err != nil {
 		return err
 	}
 	s.resetState()

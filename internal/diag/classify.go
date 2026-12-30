@@ -4,6 +4,7 @@
 package diag
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -157,7 +158,7 @@ func connectionCode(err error) (diagreport.Code, []string, bool) {
 		return CodeDeviceClosed, ev, true
 	case errors.Is(err, homeconnect.ErrResponseTimeout):
 		return CodeResponseTimeout, ev, true
-	case isNet(err):
+	case isNet(err), errors.Is(err, context.DeadlineExceeded):
 		return CodeDeviceUnreachable, ev, true
 	}
 	return "", nil, false

@@ -156,16 +156,22 @@ func buildDevice(b *Bridge, spec DeviceSpec) (*Device, error) {
 		pub:      newDevicePublisher(b.logger.With(slog.String("device", dc.Name))),
 	}
 	app.OnUpdate(func(e *homeconnect.Entity) { b.onUpdate(dev, e) })
-	dev.manager = homeconnect.NewManager(app, homeconnect.ReconnectConfig{
+	dev.manager = homeconnect.NewManager(app, b.reconnectConfig(dev))
+	dev.runFn = dev.manager.Run
+	return dev, nil
+}
+
+// reconnectConfig is the configuration of dev's reconnect loop.
+func (b *Bridge) reconnectConfig(dev *Device) homeconnect.ReconnectConfig {
+	return homeconnect.ReconnectConfig{
 		InitialBackoff: b.cfg.ReconnectInitialDuration(),
 		MaxBackoff:     b.cfg.ReconnectMaxDuration(),
 		Jitter:         b.cfg.ReconnectJitterDuration(),
-		Logger:         b.logger.With(slog.String("device", dc.Name)),
+		ConnectTimeout: homeconnect.ConnectLimit(b.cfg.HandshakeTimeoutDuration(), b.cfg.SendTimeoutDuration()),
+		Logger:         b.logger.With(slog.String("device", dev.name)),
 		OnState:        func(s homeconnect.ConnectionState) { b.onState(dev, s) },
 		Attempt:        b.connAttempt(dev),
-	})
-	dev.runFn = dev.manager.Run
-	return dev, nil
+	}
 }
 
 // run drives the device's reconnect loop, isolating panics so one device

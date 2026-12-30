@@ -5,6 +5,16 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Fixed
+
+- An attempt to connect always ends: `HANDSHAKE_TIMEOUT` also covers the dial
+  and the opening of the WebSocket, on both transports, and the attempt as a
+  whole is limited to two times `HANDSHAKE_TIMEOUT` plus seven times
+  `SEND_TIMEOUT`. An address that accepts the connection and stays silent is
+  `offline` after `HANDSHAKE_TIMEOUT` and is tried again, and the daemon stops
+  at once while it waits for one. The report of such an attempt has the code
+  `init-timeout`.
+
 ## [0.26.0] - 2026-12-30
 
 ### Added

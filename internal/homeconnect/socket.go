@@ -5,9 +5,14 @@ package homeconnect
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -98,14 +103,10 @@ func NewAESSocket(host string, psk, iv []byte) (*AESSocket, error) {
 // Connect dials the WebSocket and resets the crypto chains so a reconnect
 // always starts from the static iv with zeroed HMAC chains.
 func (s *AESSocket) Connect(ctx context.Context) error {
-	conn, resp, err := websocket.Dial(ctx, s.url, &websocket.DialOptions{})
-	if resp != nil && resp.Body != nil {
-		_ = resp.Body.Close()
-	}
+	conn, err := dialAES(ctx, s.url)
 	if err != nil {
 		return fmt.Errorf("homeconnect: dial %s: %w", s.url, err)
 	}
-	conn.SetReadLimit(readLimit)
 	// Chain reset and conn swap happen atomically w.r.t. Send (same lock),
 	// so an in-flight Send can never advance the fresh chain for a frame
 	// aimed at the stale connection.
@@ -116,6 +117,49 @@ func (s *AESSocket) Connect(ctx context.Context) error {
 	s.mu.Unlock()
 	s.sendMu.Unlock()
 	return nil
+}
+
+// dialAES connects and upgrades. A connection that was accepted and not
+// upgraded before ctx expires is an ErrHandshakeTimeout.
+func dialAES(ctx context.Context, url string) (*websocket.Conn, error) {
+	var accepted atomic.Bool
+	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second} // as http.DefaultTransport
+	transport := &http.Transport{
+		Proxy:             http.ProxyFromEnvironment,
+		DisableKeepAlives: true, // it serves this one connection
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := dialer.DialContext(ctx, network, addr)
+			if err == nil {
+				accepted.Store(true)
+			}
+			return c, err
+		},
+	}
+	conn, resp, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: &http.Client{Transport: transport}})
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		if accepted.Load() {
+			err = attemptErr(ctx, err)
+		}
+		return nil, err
+	}
+	conn.SetReadLimit(readLimit)
+	return conn, nil
+}
+
+// attemptErr is the reason an attempt failed after the appliance had accepted
+// the connection: the end of ctx where that is what stopped it, else err.
+func attemptErr(ctx context.Context, err error) error {
+	switch cause := ctx.Err(); {
+	case cause == nil:
+		return err
+	case errors.Is(cause, context.DeadlineExceeded):
+		return fmt.Errorf("%w: %w", ErrHandshakeTimeout, cause)
+	default:
+		return cause
+	}
 }
 
 func (s *AESSocket) currentConn() (*websocket.Conn, error) {

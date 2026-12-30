@@ -287,7 +287,8 @@ func (c *sslConn) SetDeadline(t time.Time) error      { return c.raw.SetDeadline
 func (c *sslConn) SetReadDeadline(t time.Time) error  { return c.raw.SetReadDeadline(t) }
 func (c *sslConn) SetWriteDeadline(t time.Time) error { return c.raw.SetWriteDeadline(t) }
 
-// dialSSLPSK opens the TCP connection and completes the TLS-PSK handshake.
+// dialSSLPSK opens the TCP connection and completes the TLS-PSK handshake. The
+// end of ctx ends either; it does not affect the connection returned.
 func dialSSLPSK(ctx context.Context, hostPort string, psk []byte) (*sslConn, error) {
 	if len(psk) == 0 {
 		return nil, cryptoErrf("empty psk")
@@ -296,9 +297,6 @@ func dialSSLPSK(ctx context.Context, hostPort string, psk []byte) (*sslConn, err
 	raw, err := d.DialContext(ctx, "tcp", hostPort)
 	if err != nil {
 		return nil, fmt.Errorf("homeconnect: tls-psk dial %s: %w", hostPort, err)
-	}
-	if dl, ok := ctx.Deadline(); ok {
-		_ = raw.SetDeadline(dl)
 	}
 
 	c := &sslConn{raw: raw, in: make([]byte, 16<<10)}
@@ -310,12 +308,16 @@ func dialSSLPSK(ctx context.Context, hostPort string, psk []byte) (*sslConn, err
 		_ = raw.Close()
 		return nil, fmt.Errorf("homeconnect: tls-psk init failed (stage %d)", int(rc))
 	}
-	if err := c.handshake(); err != nil {
-		_ = c.Close()
-		return nil, fmt.Errorf("homeconnect: tls-psk handshake: %w", err)
+	// The handshake reads and writes raw, which knows no context.
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	err = c.handshake()
+	if !stop() && err == nil {
+		err = ctx.Err() // raw is closed, or about to be
 	}
-	// Clear the dial deadline; the session layer manages liveness via ping.
-	_ = raw.SetDeadline(time.Time{})
+	if err != nil {
+		_ = c.Close()
+		return nil, fmt.Errorf("homeconnect: tls-psk handshake: %w", attemptErr(ctx, err))
+	}
 	return c, nil
 }
 
@@ -377,7 +379,7 @@ func openSSLPSKConnect(ctx context.Context, host string, psk []byte) (tlsConn, e
 	})
 	if err != nil {
 		_ = sc.Close()
-		return nil, fmt.Errorf("homeconnect: tls-psk ws upgrade: %w", err)
+		return nil, fmt.Errorf("homeconnect: tls-psk ws upgrade: %w", attemptErr(ctx, err))
 	}
 	wsConn.SetReadLimit(readLimit)
 	return &wsTLSConn{conn: wsConn}, nil
