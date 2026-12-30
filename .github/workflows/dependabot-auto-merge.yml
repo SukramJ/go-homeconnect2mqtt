@@ -17,18 +17,25 @@ permissions:
 
 jobs:
   auto-merge:
-    if: github.actor == 'dependabot[bot]'
+    # Go module updates only. An update of the GitHub Actions never starts this
+    # job: a workflow can hold a write token, so the owner reviews and merges
+    # the actions it runs.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]' &&
+      startsWith(github.head_ref, 'dependabot/go_modules/')
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Dependabot metadata
         id: meta
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
-      - name: Enable auto-merge for non-major updates
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Enable auto-merge for a non-major Go module update
         # go-ha-catalog is excluded deliberately. It is generated from Home
         # Assistant and stays in v0.x, so a release that drops a vocabulary
         # constant arrives as a *minor* bump. The semver-major condition does
         # not catch that; a pull request for it is merged by hand.
         if: >-
+          steps.meta.outputs.package-ecosystem == 'go_modules' &&
           steps.meta.outputs.update-type != 'version-update:semver-major' &&
           !contains(steps.meta.outputs.dependency-names, 'go-ha-catalog')
         run: gh pr merge --auto --squash "$PR_URL"
