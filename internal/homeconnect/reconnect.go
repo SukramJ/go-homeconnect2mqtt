@@ -38,7 +38,7 @@ type ReconnectConfig struct {
 	InitialBackoff time.Duration
 	MaxBackoff     time.Duration
 	Jitter         time.Duration
-	ConnectTimeout time.Duration
+	ConnectTimeout time.Duration // bounds a whole attempt, see ConnectLimit; 0 is no limit
 	LogThrottle    time.Duration // min interval between repeated offline logs
 	Logger         *slog.Logger
 	OnState        func(ConnectionState)

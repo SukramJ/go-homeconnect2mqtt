@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -357,8 +359,9 @@ func (b *Bridge) apply(ctx context.Context, d *Device, e *homeconnect.Entity, v 
 // appliance, per mqtt-smarthome 2.0 §5.3:
 //
 //   - an enum by token, case-insensitively, or by a label in the configured
-//     language — the reverse mapping Home Assistant's dropdown has always
-//     relied on, kept because the spec allows it;
+//     language, which the spec allows; the token wins, and a value that fits
+//     several members of this enumeration is refused (i18n.EnumMember). What
+//     is neither may still be the number of a member;
 //   - a boolean from true/false, 1/0, on/off or yes/no, in any case;
 //   - a number rounded to the feature's step and clamped to its range,
 //     where the appliance reported them;
@@ -376,7 +379,18 @@ func (b *Bridge) writeValue(e *homeconnect.Entity, v publisher.SetValue) (any, e
 		return body, nil
 	}
 	if e.Desc.IsEnum() {
-		return i18n.EnumValue(v.Text, b.cfg.Language), nil // accept localized dropdown labels
+		values := slices.Sorted(maps.Keys(e.Desc.Enumeration))
+		names := make([]string, len(values))
+		for i, n := range values {
+			names[i] = e.Desc.Enumeration[n]
+		}
+		switch i, err := i18n.EnumMember(v.Text, b.cfg.Language, names); {
+		case err == nil:
+			return values[i], nil
+		case errors.Is(err, i18n.ErrAmbiguousMember):
+			return nil, fmt.Errorf("%q: %w", v.Text, err)
+		}
+		return v.Text, nil
 	}
 	switch e.Desc.ProtocolType {
 	case profile.ProtocolBoolean:
@@ -460,9 +474,16 @@ func (b *Bridge) startSelectedProgram(ctx context.Context, d *Device) error {
 	if !ok || sel == "" {
 		return refuse("bridge.no_program_selected", fmt.Errorf("%w: no program is selected", ErrNoProgram))
 	}
-	uid, err := b.namedProgram(d, sel)
-	if err != nil {
-		return err
+	if b.startStrategy(d) == homeconnect.StartCommand {
+		_, err := d.app.StartSelected(ctx)
+		return programCallError("start", err)
+	}
+	uid, ok := d.app.SelectedProgram()
+	if !ok {
+		var err error
+		if uid, err = b.namedProgram(d, sel); err != nil {
+			return err
+		}
 	}
 	return b.startProgram(ctx, d, uid)
 }
@@ -485,34 +506,44 @@ func programCallError(action string, err error) error {
 	return refuse("bridge.program_call_failed", err, slog.String("action", action), slog.String("err", err.Error()))
 }
 
-// namedProgram is resolveProgramUID with the rejection for an unknown name.
+// namedProgram is resolveProgramUID with the rejection for a name that is
+// unknown or means several programs.
 func (b *Bridge) namedProgram(d *Device, name string) (int, error) {
-	uid, ok := b.resolveProgramUID(d, name)
-	if !ok {
+	uid, err := b.resolveProgramUID(d, name)
+	switch {
+	case err == nil:
+		return uid, nil
+	case errors.Is(err, i18n.ErrAmbiguousMember):
+		return 0, refuse("bridge.ambiguous_program", fmt.Errorf("%w: program %s: %w", ErrUnroutable, name, err),
+			slog.String("program", name), slog.String("err", err.Error()))
+	default:
 		return 0, refuse("bridge.unknown_program", fmt.Errorf("%w: program %s", ErrFeatureNotFound, name), slog.String("program", name))
 	}
-	return uid, nil
 }
 
-// resolveProgramUID maps a program reference to a uid: the full feature name, a
-// numeric uid string, or a (possibly localized) select label such as
-// "Eco 50 °C" — the label is de-localized and matched against each program's
-// short name, so a Home Assistant select option resolves back to its program.
-func (b *Bridge) resolveProgramUID(d *Device, name string) (int, bool) {
+// resolveProgramUID maps a program reference to a uid: the full feature name,
+// the short name or a (possibly localized) label such as "Eco 50 °C", in the
+// order of i18n.EnumMember among this appliance's programs, and last a numeric
+// uid string.
+func (b *Bridge) resolveProgramUID(d *Device, name string) (int, error) {
 	if e, ok := d.app.EntityByName(name); ok {
-		return e.UID(), true
+		return e.UID(), nil
 	}
-	if uid, err := strconv.Atoi(name); err == nil {
-		return uid, true
-	}
-	if key := progNorm(i18n.EnumValue(name, b.cfg.Language)); key != "" {
-		for _, e := range d.app.Entities() {
-			if e.Desc.Kind == profile.KindProgram && progNorm(progLeaf(e.Name())) == key {
-				return e.UID(), true
-			}
+	var uids []int
+	var leaves []string
+	for _, e := range d.app.Entities() {
+		if e.Desc.Kind == profile.KindProgram && e.Name() != "" {
+			uids, leaves = append(uids, e.UID()), append(leaves, progLeaf(e.Name()))
 		}
 	}
-	return 0, false
+	i, err := i18n.EnumMember(name, b.cfg.Language, leaves)
+	if err == nil {
+		return uids[i], nil
+	}
+	if uid, nerr := strconv.Atoi(name); nerr == nil && errors.Is(err, i18n.ErrNoMember) {
+		return uid, nil
+	}
+	return 0, err
 }
 
 // progLeaf is the last dotted segment of a program feature name.
@@ -523,21 +554,9 @@ func progLeaf(name string) string {
 	return name
 }
 
-// progNorm lower-cases and strips non-alphanumerics, matching the i18n key form
-// so a localized label, the English leaf and the raw value all compare equal.
-func progNorm(s string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(s) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
 // startStrategy picks the start path for a device: a hob gets the
 // program posted to selectedProgram, a device with the command StartProgram
-// gets that command, every other one a post to activeProgram.
+// gets that command after a selection, every other one a post to activeProgram.
 func (b *Bridge) startStrategy(d *Device) homeconnect.ProgramStartStrategy {
 	if strings.EqualFold(d.app.Info().Type, "Hob") || strings.EqualFold(d.app.Info().Type, "Cooktop") {
 		return homeconnect.StartHob

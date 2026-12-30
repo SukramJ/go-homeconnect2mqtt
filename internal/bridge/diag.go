@@ -213,6 +213,8 @@ func Classify(r *diagreport.Report, err error) (diagreport.Code, []string, bool)
 	case errors.Is(err, ErrFeatureNotFound), errors.Is(err, ErrUnroutable),
 		errors.Is(err, ErrDeviceNotFound), errors.Is(err, ErrNoProgram):
 		return diagreport.CodeCommandUnroutable, ev, true
+	case errors.Is(err, homeconnect.ErrProgramNotSelected):
+		return diag.CodeWriteRefused, ev, true
 	case errors.Is(err, ErrNotWritable):
 		return diag.CodeFeatureNotWritable, ev, true
 	case homeconnect.IsNotConnected(err):

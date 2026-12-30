@@ -189,8 +189,8 @@ reconnect — never on an unchanged value.
 **`set` payloads.** A plain value and `{"val": …}` are the same request.
 Booleans accept `true`/`false`, `1`/`0`, `on`/`off` and `yes`/`no` in any
 case; numbers are rounded to the feature's step and clamped to its range;
-enums are matched by token, case-insensitively, and localized labels are still
-accepted. An Object feature takes a JSON object. Empty and retained messages
+enums are matched by token, case-insensitively, and then by localized label; a
+label that fits more than one value is refused. An Object feature takes a JSON object. Empty and retained messages
 are ignored, a rejected or failed request is logged at `warn` with its topic
 and payload, and `set` is subscribed at QoS 1.
 

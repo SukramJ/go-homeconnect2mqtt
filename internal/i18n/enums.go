@@ -13,7 +13,10 @@
 // original (English) name, keeping options and state consistent.
 package i18n
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // norm reduces an enum member name / label to its lookup key: lower-cased with
 // every non-alphanumeric rune removed (so "Double_Shot", "DoubleShot" and
@@ -28,16 +31,6 @@ func norm(s string) string {
 	}
 	return b.String()
 }
-
-// enumENGen reverses enumDEGen: normalized German label -> normalized English
-// member key (which the device's enumeration matches case-insensitively).
-var enumENGen = func() map[string]string {
-	m := make(map[string]string, len(enumDEGen))
-	for en, de := range enumDEGen {
-		m[norm(de)] = en
-	}
-	return m
-}()
 
 // isNumeric reports whether s is a bare number ("60", "90", "001"). Such values
 // are power levels / indices / durations and must never be "translated": a flat
@@ -66,15 +59,76 @@ func EnumLabel(name, lang string) string {
 	return name
 }
 
-// EnumValue maps a (possibly localized) label back to the English enum member
-// name for the write path, or returns the label unchanged when it is already
-// English / numeric / uncatalogued. The result is matched case-insensitively
-// against the device's enumeration downstream, so the casing is not significant.
-func EnumValue(label, lang string) string {
-	if lang == "de" && !isNumeric(label) {
-		if en, ok := enumENGen[norm(label)]; ok {
-			return en
+// Reasons a value is no member of an enumeration, or not one only.
+var (
+	ErrNoMember        = errors.New("the value is no member of the enumeration")
+	ErrAmbiguousMember = errors.New("the value fits more than one member of the enumeration")
+)
+
+// EnumOptions returns the labels of members, in their order, for a list to
+// choose from: a label that several members share has the member's name behind
+// it, so that each can be told apart and chosen.
+func EnumOptions(members []string, lang string) []string {
+	count := make(map[string]int, len(members))
+	out := make([]string, len(members))
+	for i, m := range members {
+		out[i] = EnumLabel(m, lang)
+		count[out[i]]++
+	}
+	for i, m := range members {
+		if count[out[i]] > 1 && out[i] != m {
+			out[i] += " (" + m + ")"
 		}
 	}
-	return label
+	return out
 }
+
+// EnumMember finds the member a value of the write path means and returns its
+// index in members, the names one enumeration has. The first of these that
+// fits decides, and when it fits more than one member the value is refused:
+//
+//  1. the member's name,
+//  2. the name in another case,
+//  3. the label in lang, alone or as EnumOptions has it,
+//  4. the label in another case,
+//  5. name or label without regard to separators, "+" read as "plus".
+//
+// A bare number is only compared with names, see isNumeric.
+func EnumMember(value, lang string, members []string) (int, error) {
+	options := EnumOptions(members, lang)
+	key := looseKey(value)
+	fits := []func(i int) bool{
+		func(i int) bool { return members[i] == value },
+		func(i int) bool { return strings.EqualFold(members[i], value) },
+	}
+	if !isNumeric(value) && key != "" {
+		fits = append(fits,
+			func(i int) bool { return EnumLabel(members[i], lang) == value || options[i] == value },
+			func(i int) bool {
+				return strings.EqualFold(EnumLabel(members[i], lang), value) || strings.EqualFold(options[i], value)
+			},
+			func(i int) bool {
+				return looseKey(members[i]) == key || looseKey(EnumLabel(members[i], lang)) == key
+			},
+		)
+	}
+	for _, fit := range fits {
+		found := -1
+		for i := range members {
+			if !fit(i) {
+				continue
+			}
+			if found >= 0 {
+				return -1, ErrAmbiguousMember
+			}
+			found = i
+		}
+		if found >= 0 {
+			return found, nil
+		}
+	}
+	return -1, ErrNoMember
+}
+
+// looseKey is norm for a value somebody typed: "Normal +" is not "Normal".
+func looseKey(s string) string { return norm(strings.ReplaceAll(s, "+", "plus")) }

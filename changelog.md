@@ -5,6 +5,45 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Fixed
+
+- An attempt to connect always ends: `HANDSHAKE_TIMEOUT` also covers the dial
+  and the opening of the WebSocket, on both transports, and the attempt as a
+  whole is limited to two times `HANDSHAKE_TIMEOUT` plus seven times
+  `SEND_TIMEOUT`. An address that accepts the connection and stays silent is
+  `offline` after `HANDSHAKE_TIMEOUT` and is tried again, and the daemon stops
+  at once while it waits for one. The report of an attempt that ran out of time after
+  the appliance had accepted the connection has the code `init-timeout`.
+- Closing a connection to an appliance no longer waits for the appliance: after
+  a failed check or read it ends at once, otherwise it tries to send a close
+  frame and is over within five seconds. An appliance that announced data and did not send it kept
+  its worker from reconnecting.
+- On an appliance with the command `BSH.Common.Command.StartProgram`, a request
+  that names a program starts that program or fails. The command starts what is
+  selected at the appliance, so the bridge now selects the program first and
+  sends the command once the appliance reports it as selected. The start button
+  still starts the program that is selected. After a start that failed, the
+  selection can stay changed (`docs/05-resilience.md` FK-4).
+- A value or a program that is given by its own name is always that one. With
+  `LANGUAGE: de`, `Normal` could be taken for `NormalPlus`, whose label is
+  `Normal +`, differently from one start of the bridge to the next. A label is
+  now only compared with the values the feature has, or the programs the
+  appliance has, and is refused when it fits more than one; so is a name
+  that two values of one feature share, or a short program name that two
+  programs share. A program whose short name is a number,
+  like `001`, wins over a uid.
+
+### Changed
+
+- With `LANGUAGE: de`, options of a Home Assistant `select` that have the same
+  label carry the value's name behind it, for example `Aus (Off)` and
+  `Aus (UlOff)`: only the first of them could be chosen before. The state
+  of such an entity in Home Assistant has the new text too, so automations that
+  select the option, and triggers, conditions and templates that compare the
+  state, need it. The published MQTT state is unchanged.
+- Documentation: `docs/01-protocol.md` §3.5 says what the check value of the AES
+  protocol covers and what it does not.
+
 ## [0.26.0] - 2026-12-30
 
 ### Added

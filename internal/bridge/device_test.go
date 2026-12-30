@@ -358,3 +358,12 @@ func TestDevicePublisherFlushesNothingAfterCancel(t *testing.T) {
 		t.Errorf("published %d payloads after cancel, want 0", published)
 	}
 }
+
+// TestReconnectConfigBoundsAnAttempt: a worker's attempt to connect has a
+// limit, derived from the configured timeouts.
+func TestReconnectConfigBoundsAnAttempt(t *testing.T) {
+	b, _ := buildTestBridge(t) // HANDSHAKE_TIMEOUT 60, SEND_TIMEOUT 20
+	if got, want := b.reconnectConfig(b.devices[0]).ConnectTimeout, 260*time.Second; got != want {
+		t.Errorf("ConnectTimeout = %v, want %v", got, want)
+	}
+}

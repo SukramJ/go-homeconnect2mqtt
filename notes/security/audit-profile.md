@@ -72,6 +72,7 @@ encrypted WebSocket, publishes their state over MQTT and carries out commands.
 | --- | --- |
 | Whoever may publish on the broker can use the commands and the maintenance topics | `config-template.yaml` |
 | Without credentials the page is open to every permitted peer, writes included | go-bridgeui's audit profile |
+| On the AES transport a frame's check value covers neither the connection it belongs to nor liveness; this is the protocol's design | `docs/01-protocol.md` §3.5 |
 | Failed logins are not throttled, plain HTTP | go-bridgeui's audit profile |
 
 ## Slices

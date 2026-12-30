@@ -4,9 +4,12 @@
 package bridge
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/i18n"
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
 )
 
 func TestProgLeaf(t *testing.T) {
@@ -30,15 +33,6 @@ func TestProgLeafEdges(t *testing.T) {
 	for _, c := range cases {
 		if got := progLeaf(c.in); got != c.want {
 			t.Errorf("progLeaf(%q) = %q, want %q", c.in, got, c.want)
-		}
-	}
-}
-
-func TestProgNorm(t *testing.T) {
-	cases := map[string]string{"Eco 50 °C": "eco50c", "Eco50": "eco50", "Auto 2": "auto2"}
-	for in, want := range cases {
-		if got := progNorm(in); got != want {
-			t.Errorf("progNorm(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -71,19 +65,46 @@ func TestProgramPayloadNone(t *testing.T) {
 	}
 }
 
-// TestProgramLabelResolves pins the resolveProgramUID invariant: a localized
-// select label, de-localized and normalized, equals the normalized program leaf
-// — which is how a Home Assistant select option maps back to its program uid.
-func TestProgramLabelResolves(t *testing.T) {
-	cases := []struct{ label, programFeature string }{
-		{"Eco 50 °C", "Dishcare.Dishwasher.Program.Eco50"},
-		{"Auto 2", "Dishcare.Dishwasher.Program.Auto2"},
+// programsDevice is an appliance with programs of the given names, numbered
+// from 100.
+func programsDevice(names ...string) *Device {
+	entries := make([]*profile.Entry, len(names))
+	for i, n := range names {
+		entries[i] = &profile.Entry{UID: 100 + i, Name: n, Kind: profile.KindProgram, Available: true}
 	}
-	for _, c := range cases {
-		key := progNorm(i18n.EnumValue(c.label, "de"))
-		leaf := progNorm(progLeaf(c.programFeature))
-		if key != leaf {
-			t.Errorf("label %q -> %q, but program %q leaf -> %q", c.label, key, c.programFeature, leaf)
+	return &Device{app: homeconnect.NewAppliance(nil, &profile.Description{Entries: entries}, nil)}
+}
+
+// TestProgramNameResolves pins how a program is named: its own name wins over
+// the label of another one and over a uid, a label has to be unambiguous.
+func TestProgramNameResolves(t *testing.T) {
+	const ns = "Dishcare.Dishwasher.Program."
+	dev := programsDevice(ns+"NormalPlus", ns+"Normal", ns+"Eco50", ns+"Auto2",
+		"BSH.Common.Program.Favorite.001", "Muster.A.Program.Cotton", "Muster.B.Program.Cotton")
+	b := testBridge()
+	b.cfg.Language = "de"
+	for _, c := range []struct {
+		name string
+		uid  int
+		err  error
+	}{
+		{"Normal", 101, nil},
+		{"normal", 101, nil},
+		{"Normal +", 100, nil},
+		{ns + "NormalPlus", 100, nil},
+		{"Eco 50 °C", 102, nil},
+		{"Auto 2", 103, nil},
+		{"001", 104, nil},
+		{"102", 102, nil},
+		{"Cotton", 0, i18n.ErrAmbiguousMember},
+		{"Muster.B.Program.Cotton", 106, nil},
+		{"Nope", 0, i18n.ErrNoMember},
+	} {
+		if uid, err := b.resolveProgramUID(dev, c.name); uid != c.uid || !errors.Is(err, c.err) {
+			t.Errorf("%q = %d, %v, want %d, %v", c.name, uid, err, c.uid, c.err)
 		}
+	}
+	if _, err := b.namedProgram(dev, "Cotton"); !errors.Is(err, ErrUnroutable) {
+		t.Errorf("ambiguous program = %v, want ErrUnroutable", err)
 	}
 }

@@ -30,3 +30,34 @@ func TestTLSSocketWiredInTLSPSKBuild(t *testing.T) {
 		t.Error("tlspsk build still returns ErrTLSPSKUnsupported; init() override not active")
 	}
 }
+
+// TestTLSHandshakeEndsWithItsContext: a peer that accepts the connection and
+// stays silent holds up the handshake only as long as the context lasts.
+func TestTLSHandshakeEndsWithItsContext(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  func() (context.Context, context.CancelFunc)
+		want error
+	}{
+		{"cancelled", func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			time.AfterFunc(50*time.Millisecond, cancel)
+			return ctx, cancel
+		}, context.Canceled},
+		{"expired", func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), 50*time.Millisecond)
+		}, ErrHandshakeTimeout},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			err := returnsPromptly(t, "dialSSLPSK", func() error {
+				_, err := dialSSLPSK(ctx, silentListener(t), testPSK)
+				return err
+			})
+			if !errors.Is(err, tc.want) {
+				t.Errorf("dialSSLPSK = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}

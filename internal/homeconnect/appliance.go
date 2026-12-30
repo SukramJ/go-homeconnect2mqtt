@@ -5,6 +5,7 @@ package homeconnect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -28,7 +29,24 @@ type Appliance struct {
 
 	updateMu sync.RWMutex
 	onUpdate func(*Entity)
+	// selectionReported is closed and replaced (under updateMu) after every
+	// update of the selected program.
+	selectionReported chan struct{}
+
+	// programMu is held by the holder of its one element: a selection and the
+	// start that relies on it are not mixed with those of another request.
+	programMu chan struct{}
 }
+
+// Names of the features a start by command uses.
+const (
+	selectedProgramFeature = "BSH.Common.Root.SelectedProgram"
+	startProgramCommand    = "BSH.Common.Command.StartProgram"
+)
+
+// ErrProgramNotSelected means the command StartProgram was not sent: the
+// appliance does not report the named program as the selected one.
+var ErrProgramNotSelected = errors.New("homeconnect: the program was not started, because the appliance does not report it as selected")
 
 // sessionAPI is the slice of *Session the appliance needs, narrowed so
 // tests can inject a fake.
@@ -52,7 +70,8 @@ const (
 	StartStandard ProgramStartStrategy = iota
 	// StartHob posts directly to /ro/selectedProgram (hobs, validate=false).
 	StartHob
-	// StartCommand executes BSH.Common.Command.StartProgram.
+	// StartCommand selects the program and then executes
+	// BSH.Common.Command.StartProgram, which has no program of its own.
 	StartCommand
 )
 
@@ -67,6 +86,9 @@ func NewAppliance(session sessionAPI, desc *profile.Description, logger *slog.Lo
 		logger:  logger,
 		byUID:   map[int]*Entity{},
 		byName:  map[string]*Entity{},
+
+		selectionReported: make(chan struct{}),
+		programMu:         make(chan struct{}, 1),
 	}
 	a.buildEntities()
 	return a
@@ -189,9 +211,13 @@ func (a *Appliance) applyItem(item map[string]any) {
 		return
 	}
 	e.update(item)
-	a.updateMu.RLock()
+	a.updateMu.Lock()
 	cb := a.onUpdate
-	a.updateMu.RUnlock()
+	if e.Name() == selectedProgramFeature {
+		close(a.selectionReported)
+		a.selectionReported = make(chan struct{})
+	}
+	a.updateMu.Unlock()
 	if cb != nil {
 		cb(e)
 	}
@@ -322,6 +348,25 @@ func (a *Appliance) stopHoodVenting(ctx context.Context, e *Entity, stage int) (
 // SelectProgram posts the chosen program (without starting it) to
 // /ro/selectedProgram (docs/01-protocol.md §7).
 func (a *Appliance) SelectProgram(ctx context.Context, programUID int, options []map[string]any) (*Message, error) {
+	unlock, err := a.lockProgram(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	return a.selectProgram(ctx, programUID, options)
+}
+
+// lockProgram takes programMu, or gives up with ctx.
+func (a *Appliance) lockProgram(ctx context.Context) (unlock func(), err error) {
+	select {
+	case a.programMu <- struct{}{}:
+		return func() { <-a.programMu }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (a *Appliance) selectProgram(ctx context.Context, programUID int, options []map[string]any) (*Message, error) {
 	data := map[string]any{"program": programUID}
 	if options != nil {
 		data["options"] = options
@@ -331,17 +376,14 @@ func (a *Appliance) SelectProgram(ctx context.Context, programUID int, options [
 
 // StartProgram starts a program using the device-specific strategy (FK-4):
 // the standard /ro/activeProgram post, a direct /ro/selectedProgram post
-// for hobs, or the BSH.Common.Command.StartProgram command.
+// for hobs, or a selection followed by the BSH.Common.Command.StartProgram
+// command.
 func (a *Appliance) StartProgram(ctx context.Context, programUID int, options []map[string]any, strategy ProgramStartStrategy) (*Message, error) {
 	switch strategy {
 	case StartHob:
 		return a.SelectProgram(ctx, programUID, options)
 	case StartCommand:
-		cmd, ok := a.EntityByName("BSH.Common.Command.StartProgram")
-		if !ok {
-			return nil, fmt.Errorf("homeconnect: StartProgram command not available")
-		}
-		return a.session.WriteValues(ctx, []map[string]any{{"uid": cmd.UID(), "value": true}})
+		return a.startByCommand(ctx, programUID, options)
 	default:
 		data := map[string]any{"program": programUID}
 		if options != nil {
@@ -349,6 +391,79 @@ func (a *Appliance) StartProgram(ctx context.Context, programUID int, options []
 		}
 		return a.session.SendRaw(ctx, &Message{Resource: "/ro/activeProgram", Action: ActionPost, Data: []map[string]any{data}})
 	}
+}
+
+// startByCommand selects the program, waits until the appliance reports it as
+// the selected one, and sends the command StartProgram. The command starts
+// whatever is selected (docs/05-resilience.md FK-4). What the answer to a
+// selection says is not specified, so the start waits for the report. ctx
+// bounds all of it.
+func (a *Appliance) startByCommand(ctx context.Context, programUID int, options []map[string]any) (*Message, error) {
+	if _, ok := a.EntityByName(selectedProgramFeature); !ok {
+		return nil, fmt.Errorf("%w: it has no feature %s", ErrProgramNotSelected, selectedProgramFeature)
+	}
+	unlock, err := a.lockProgram(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	resp, err := a.selectProgram(ctx, programUID, options)
+	if err != nil {
+		return resp, err
+	}
+	if resp != nil {
+		if cerr := codeError(resp); cerr != nil {
+			return resp, cerr
+		}
+	}
+	if err := a.awaitSelected(ctx, programUID); err != nil {
+		return nil, err
+	}
+	return a.StartSelected(ctx)
+}
+
+// awaitSelected waits until the appliance reports programUID as selected.
+func (a *Appliance) awaitSelected(ctx context.Context, programUID int) error {
+	dropped := a.session.Disconnected()
+	for {
+		a.updateMu.RLock()
+		reported := a.selectionReported
+		a.updateMu.RUnlock()
+		if uid, ok := a.SelectedProgram(); ok && uid == programUID {
+			return nil
+		}
+		select {
+		case <-reported:
+		case <-dropped:
+			return fmt.Errorf("%w: %w", ErrProgramNotSelected, ErrConnectionClosed)
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %w", ErrProgramNotSelected, ctx.Err())
+		}
+	}
+}
+
+// SelectedProgram is the uid of the program the appliance reports as selected;
+// false when it reports none of its programs.
+func (a *Appliance) SelectedProgram() (uid int, ok bool) {
+	sel, ok := a.EntityByName(selectedProgramFeature)
+	if !ok || !sel.HasValue() {
+		return 0, false
+	}
+	if uid, ok = asInt(sel.ValueRaw()); !ok {
+		return 0, false
+	}
+	e, ok := a.Entity(uid)
+	return uid, ok && e.Desc.Kind == profile.KindProgram
+}
+
+// StartSelected sends the command StartProgram: the appliance starts the
+// program that is selected there.
+func (a *Appliance) StartSelected(ctx context.Context) (*Message, error) {
+	cmd, ok := a.EntityByName(startProgramCommand)
+	if !ok {
+		return nil, fmt.Errorf("homeconnect: StartProgram command not available")
+	}
+	return a.session.WriteValues(ctx, []map[string]any{{"uid": cmd.UID(), "value": true}})
 }
 
 // StopActiveProgram clears the active program via DELETE /ro/activeProgram,

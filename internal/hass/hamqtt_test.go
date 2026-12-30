@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -19,8 +20,10 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 	"sukramj.dev/go-hamqtt/publisher"
 
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/layout"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/pincatalog"
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
 )
 
 // hamqttPin renders one pinned configuration through go-hamqtt.
@@ -1341,5 +1344,34 @@ func TestTokensOnTheWireLabelsInDiscovery(t *testing.T) {
 	}
 	if c := be.Components["bsh_common_setting_powerstate"]; c.ValueTemplate != discovery.StatusValueTemplate || c.CommandTemplate != "" {
 		t.Errorf("en select templates = %q / %q, want the plain val and none", c.ValueTemplate, c.CommandTemplate)
+	}
+}
+
+// TestSelectOptionsAreDistinct: members that share a label can each be chosen
+// from the select, on both renderings of its options.
+func TestSelectOptionsAreDistinct(t *testing.T) {
+	d := New(nil, goldenPrefix, goldenRoot, "de", false, slog.New(slog.DiscardHandler))
+	entity := homeconnect.NewAppliance(nil, &profile.Description{Entries: []*profile.Entry{{
+		UID: 1, Name: "Muster.Toaster.Setting.Mode", Kind: profile.KindSetting, Access: "readwrite", Available: true,
+		ProtocolType: profile.ProtocolInteger, Enumeration: map[int]string{0: "Off", 1: "On", 2: "UlOff"},
+	}}}, nil).Entities()
+	b, err := d.BundleFor("d", goldenHaID, pincatalog.Info, entity)
+	if err != nil {
+		t.Fatalf("BundleFor: %v", err)
+	}
+	want := []string{"Aus (Off)", "Aus (UlOff)", "Ein"}
+	c := b.Components["muster_toaster_setting_mode"]
+	if !slices.Equal(c.Options, want) {
+		t.Errorf("options = %q, want %q", c.Options, want)
+	}
+	for _, pair := range []string{"'Aus (Off)': 'Off'", "'Aus (UlOff)': 'UlOff'", "'Ein': 'On'"} {
+		if !strings.Contains(c.CommandTemplate, pair) {
+			t.Errorf("command_template %q does not map %s", c.CommandTemplate, pair)
+		}
+	}
+	payload := map[string]any{"options": []string{"Off", "On", "UlOff"}}
+	d.localizeOptions(payload, platformSelect)
+	if got := payload["options"]; !slices.Equal(got.([]string), want) {
+		t.Errorf("payload options = %q, want %q", got, want)
 	}
 }

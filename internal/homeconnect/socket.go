@@ -5,9 +5,14 @@ package homeconnect
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -77,7 +82,7 @@ type AESSocket struct {
 	sendMu sync.Mutex
 
 	mu   sync.Mutex
-	conn *websocket.Conn
+	conn *wsLink
 }
 
 var _ Socket = (*AESSocket)(nil)
@@ -98,14 +103,10 @@ func NewAESSocket(host string, psk, iv []byte) (*AESSocket, error) {
 // Connect dials the WebSocket and resets the crypto chains so a reconnect
 // always starts from the static iv with zeroed HMAC chains.
 func (s *AESSocket) Connect(ctx context.Context) error {
-	conn, resp, err := websocket.Dial(ctx, s.url, &websocket.DialOptions{})
-	if resp != nil && resp.Body != nil {
-		_ = resp.Body.Close()
-	}
+	conn, err := dialAES(ctx, s.url)
 	if err != nil {
 		return fmt.Errorf("homeconnect: dial %s: %w", s.url, err)
 	}
-	conn.SetReadLimit(readLimit)
 	// Chain reset and conn swap happen atomically w.r.t. Send (same lock),
 	// so an in-flight Send can never advance the fresh chain for a frame
 	// aimed at the stale connection.
@@ -118,7 +119,49 @@ func (s *AESSocket) Connect(ctx context.Context) error {
 	return nil
 }
 
-func (s *AESSocket) currentConn() (*websocket.Conn, error) {
+// dialAES connects and upgrades. A connection that was accepted and not
+// upgraded before ctx expires is an ErrHandshakeTimeout.
+func dialAES(ctx context.Context, url string) (*wsLink, error) {
+	var accepted atomic.Pointer[net.Conn]                                         // the transport dials on a goroutine of its own
+	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second} // as http.DefaultTransport
+	transport := &http.Transport{
+		Proxy:             http.ProxyFromEnvironment,
+		DisableKeepAlives: true, // it serves this one connection
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := dialer.DialContext(ctx, network, addr)
+			if err == nil {
+				accepted.Store(&c)
+			}
+			return c, err
+		},
+	}
+	conn, resp, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: &http.Client{Transport: transport}})
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		if accepted.Load() != nil {
+			err = attemptErr(ctx, err)
+		}
+		return nil, err
+	}
+	return newWSLink(conn, *accepted.Load()), nil
+}
+
+// attemptErr is the reason an attempt failed after the appliance had accepted
+// the connection: the end of ctx where that is what stopped it, else err.
+func attemptErr(ctx context.Context, err error) error {
+	switch cause := ctx.Err(); {
+	case cause == nil:
+		return err
+	case errors.Is(cause, context.DeadlineExceeded):
+		return fmt.Errorf("%w: %w", ErrHandshakeTimeout, cause)
+	default:
+		return cause
+	}
+}
+
+func (s *AESSocket) currentConn() (*wsLink, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conn == nil {
@@ -142,7 +185,7 @@ func (s *AESSocket) Send(ctx context.Context, message string) error {
 	if err != nil {
 		return err
 	}
-	return conn.Write(ctx, websocket.MessageBinary, frame)
+	return conn.ws.Write(ctx, websocket.MessageBinary, frame)
 }
 
 // Receive reads one frame and decrypts it. A non-binary frame is treated
@@ -153,18 +196,7 @@ func (s *AESSocket) Receive(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	typ, data, err := conn.Read(ctx)
-	if err != nil {
-		return "", fmt.Errorf("homeconnect: read: %w", err)
-	}
-	if typ != websocket.MessageBinary {
-		return "", cryptoErrf("non-binary frame (%v)", typ)
-	}
-	plain, err := s.crypto.Decrypt(data)
-	if err != nil {
-		return "", err
-	}
-	return string(plain), nil
+	return conn.receive(ctx, websocket.MessageBinary, s.crypto.Decrypt)
 }
 
 // Ping sends a WebSocket ping and waits for the pong, the heartbeat used
@@ -176,10 +208,10 @@ func (s *AESSocket) Ping(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return conn.Ping(ctx)
+	return conn.ws.Ping(ctx)
 }
 
-// Close tears down the WebSocket.
+// Close tears down the WebSocket, without depending on the peer.
 func (s *AESSocket) Close() error {
 	s.mu.Lock()
 	conn := s.conn
@@ -188,5 +220,5 @@ func (s *AESSocket) Close() error {
 	if conn == nil {
 		return nil
 	}
-	return conn.Close(websocket.StatusNormalClosure, "")
+	return conn.close()
 }

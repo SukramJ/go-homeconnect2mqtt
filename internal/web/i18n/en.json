@@ -13,7 +13,7 @@
   "diag.code.device-offline": "The appliance is not connected.",
   "diag.code.device-unreachable": "The appliance could not be reached on the network.",
   "diag.code.feature-not-writable": "The appliance does not offer this feature for writing right now.",
-  "diag.code.init-timeout": "The appliance accepted the connection but did not start the handshake in time.",
+  "diag.code.init-timeout": "The appliance accepted the connection but the handshake was not complete in time.",
   "diag.code.profile-invalid": "The appliance profile could not be read.",
   "diag.code.remote-control-off": "Remote control is off at the appliance, or it is operated locally.",
   "diag.code.response-timeout": "The appliance did not answer a request in time.",

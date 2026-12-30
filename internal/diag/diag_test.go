@@ -4,6 +4,7 @@
 package diag
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -53,6 +54,7 @@ func TestClassify(t *testing.T) {
 		{"conn dial", failedAt(diagreport.KindConnection, StepConnect), dial, CodeDeviceUnreachable},
 		{"conn dns", failedAt(diagreport.KindConnection, StepConnect), &net.DNSError{Name: "x"}, CodeDeviceUnreachable},
 		{"conn timeout", failedAt(diagreport.KindConnection, StepConnect), os.ErrDeadlineExceeded, CodeDeviceUnreachable},
+		{"conn context timeout", failedAt(diagreport.KindConnection, StepConnect), context.DeadlineExceeded, CodeDeviceUnreachable},
 		{"tls psk", failedAt(diagreport.KindConnection, StepConnect), homeconnect.ErrTLSPSKUnsupported, CodeTLSPSKUnsupported},
 		{"not connected", failedAt(diagreport.KindConnection, StepConnect), &homeconnect.CryptoError{Reason: "not connected"}, CodeDeviceUnreachable},
 		{"crypto", failedAt(diagreport.KindConnection, StepConnect), &homeconnect.CryptoError{Reason: "hmac mismatch"}, CodeCryptoDesync},

@@ -6,6 +6,8 @@ package homeconnect
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,7 +34,8 @@ type Entity struct {
 	stepSize    float64
 	execution   string
 
-	revEnum map[string]int
+	// revEnum has the numbers of the members by lower-cased name, ascending.
+	revEnum map[string][]int
 }
 
 // newEntity builds an entity from a parsed description entry, seeding the
@@ -48,9 +51,10 @@ func newEntity(d *profile.Entry) *Entity {
 		execution: d.Execution,
 	}
 	if d.IsEnum() {
-		e.revEnum = make(map[string]int, len(d.Enumeration))
-		for v, name := range d.Enumeration {
-			e.revEnum[strings.ToLower(name)] = v
+		e.revEnum = make(map[string][]int, len(d.Enumeration))
+		for _, v := range slices.Sorted(maps.Keys(d.Enumeration)) {
+			key := strings.ToLower(d.Enumeration[v])
+			e.revEnum[key] = append(e.revEnum[key], v)
 		}
 	}
 	return e
@@ -194,24 +198,48 @@ func (e *Entity) update(item map[string]any) {
 	}
 }
 
+// members returns the numbers of the members named s: those with exactly this
+// name, or else those whose name differs in case only.
+func (e *Entity) members(s string) []int {
+	folded := e.revEnum[strings.ToLower(s)]
+	var exact []int
+	for _, v := range folded {
+		if e.Desc.Enumeration[v] == s {
+			exact = append(exact, v)
+		}
+	}
+	if exact != nil {
+		return exact
+	}
+	return folded
+}
+
 // ErrInvalidValue is returned for a write whose value does not fit the feature.
 var ErrInvalidValue = errors.New("homeconnect: invalid value")
 
 // resolveWriteValue maps a user-supplied value to the raw value to send.
-// Enum names are resolved case-insensitively; floats with an integer step
+// Enum names are resolved exactly, then case-insensitively, and one that fits
+// several members is refused; the number of a member is taken as it is. Floats with an integer step
 // are written as integers (docs/05-resilience.md FK-6). What does not fit the
 // feature is an [ErrInvalidValue].
 func (e *Entity) resolveWriteValue(v any) (any, error) {
 	if e.Desc.IsEnum() {
 		if s, ok := v.(string); ok {
-			if iv, ok := e.revEnum[strings.ToLower(s)]; ok {
-				return iv, nil
+			if vs := e.members(s); len(vs) == 1 {
+				return vs[0], nil
+			} else if len(vs) > 1 {
+				return nil, fmt.Errorf("%w: %q names more than one member of the enumeration", ErrInvalidValue, s)
 			}
 			// Allow a raw numeric string too.
 			if iv, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
 				return iv, nil
 			}
 			return nil, fmt.Errorf("%w: %q is not a valid enum value", ErrInvalidValue, s)
+		}
+		if iv, ok := v.(int); ok {
+			if _, member := e.Desc.Enumeration[iv]; member {
+				return iv, nil
+			}
 		}
 	}
 	switch e.Desc.ProtocolType {
