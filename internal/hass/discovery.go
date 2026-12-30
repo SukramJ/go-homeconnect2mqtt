@@ -251,15 +251,12 @@ func (d *Discovery) logRefusedEntityCategory(feature, platform, ec string) {
 // language so HA dropdown labels match the (also localized) published state,
 // and orders them in that language. Uncatalogued values pass through
 // unchanged, keeping options and state aligned.
-func (d *Discovery) localizeOptions(payload map[string]any) {
+func (d *Discovery) localizeOptions(payload map[string]any, platform string) {
 	opts, ok := payload["options"].([]string)
 	if !ok {
 		return
 	}
-	loc := make([]string, len(opts))
-	for i, o := range opts {
-		loc[i] = i18n.EnumLabel(o, d.lang)
-	}
+	loc := d.optionLabels(opts, platform)
 	// Sort AFTER translating, not before. enumOptions sorts the raw
 	// enumeration member names, which are English, so a German dropdown
 	// used to come out ordered by its English originals: OperationState
@@ -267,6 +264,20 @@ func (d *Discovery) localizeOptions(payload map[string]any) {
 	// only the left column.
 	sortLocalized(loc)
 	payload["options"] = loc
+}
+
+// optionLabels are the labels of codes in the display language. In a select
+// they are distinct, because the label chosen there is mapped back to one code;
+// a sensor only shows them.
+func (d *Discovery) optionLabels(codes []string, platform string) []string {
+	if platform == platformSelect {
+		return i18n.EnumOptions(codes, d.lang)
+	}
+	out := make([]string, len(codes))
+	for i, c := range codes {
+		out[i] = i18n.EnumLabel(c, d.lang)
+	}
+	return out
 }
 
 func (d *Discovery) configTopic(platform, device string, e *homeconnect.Entity) string {
@@ -299,7 +310,7 @@ func (d *Discovery) PublishDevice(ctx context.Context, device string, info profi
 		}
 		payload := payloadFor(e, platform, device, d.topicsFor(device, e), dev)
 		d.applyEnrichment(e, payload, platform)
-		d.localizeOptions(payload)
+		d.localizeOptions(payload, platform)
 		if platform == platformSensor && !numericValue(e) {
 			dc, _ := payload["device_class"].(string)
 			dc = textSensorClass(dc, e.Desc.IsEnum())

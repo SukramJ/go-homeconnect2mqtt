@@ -4,6 +4,7 @@
 package homeconnect
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
@@ -146,5 +147,23 @@ func TestResolveWriteBoolean(t *testing.T) {
 	}
 	if got, err := e.resolveWriteValue("maybe"); err == nil {
 		t.Errorf("resolveWriteValue(maybe) = %v, want an error", got)
+	}
+}
+
+// TestEnumNamesThatDifferInCase: the exact name wins, and a name that fits
+// two members is refused, whatever the order of the map.
+func TestEnumNamesThatDifferInCase(t *testing.T) {
+	e := newEntity(&profile.Entry{
+		UID: 1, ProtocolType: profile.ProtocolBoolean,
+		Enumeration: map[int]string{4: "Auto", 7: "AUTO", 9: "Twice", 12: "Twice"},
+	})
+	for _, c := range []struct {
+		in   any
+		want any
+	}{{"Auto", 4}, {"AUTO", 7}, {"auto", nil}, {"Twice", nil}, {12, 12}, {"7", 7}} {
+		got, err := e.resolveWriteValue(c.in)
+		if got != c.want || errors.Is(err, ErrInvalidValue) != (c.want == nil) {
+			t.Errorf("%v = %v, %v, want %v", c.in, got, err, c.want)
+		}
 	}
 }

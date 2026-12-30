@@ -23,9 +23,20 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   selected at the appliance, so the bridge now selects the program first and
   sends the command once the appliance reports it as selected. The start button
   still starts the program that is selected.
+- A value or a program that is given by its own name is always that one. With
+  `LANGUAGE: de`, `Normal` could be taken for `NormalPlus`, whose label is
+  `Normal +`, differently from one start of the bridge to the next. A label is
+  now only compared with the values the feature has, or the programs the
+  appliance has, and is refused when it fits more than one; so is a short
+  program name that two programs share. A program whose short name is a number,
+  like `001`, wins over a uid.
 
 ### Changed
 
+- With `LANGUAGE: de`, options of a Home Assistant `select` that have the same
+  label carry the value's name behind it, for example `Aus (Off)` and
+  `Aus (UlOff)`: only the first of them could be chosen before. An automation
+  that selects such an option by its label needs the new text.
 - Documentation: `docs/01-protocol.md` §3.5 says what the check value of the AES
   protocol covers and what it does not.
 

@@ -16,7 +16,6 @@ import (
 	hatopic "sukramj.dev/go-hamqtt/topic"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
-	"github.com/SukramJ/go-homeconnect2mqtt/internal/i18n"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/layout"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
 )
@@ -341,14 +340,14 @@ func (d *Discovery) enrichDescription(e *homeconnect.Entity, desc *model.Descrip
 // The codes are ordered by their labels, in the display language, which is
 // the order localizeOptions gives the labels themselves: the
 // `options` list Home Assistant shows is unchanged by the move.
-func (d *Discovery) localizeDescriptionOptions(desc *model.Description) {
+func (d *Discovery) localizeDescriptionOptions(desc *model.Description, platform string) {
 	if desc.Options == nil {
 		return
 	}
 	codes := append([]string(nil), desc.Options.Codes...)
 	label := make(map[string]string, len(codes))
-	for _, c := range codes {
-		label[c] = i18n.EnumLabel(c, d.lang)
+	for i, l := range d.optionLabels(codes, platform) {
+		label[codes[i]] = l
 	}
 	sort.SliceStable(codes, func(i, j int) bool {
 		a, b := label[codes[i]], label[codes[j]]
@@ -426,7 +425,7 @@ func (d *Discovery) hamqttModel(device, haID string, info profile.DeviceInfo, en
 		}
 		desc := d.describe(e, platform)
 		d.enrichDescription(e, desc, platform)
-		d.localizeDescriptionOptions(desc)
+		d.localizeDescriptionOptions(desc, platform)
 		if platform == platformSensor && !numericValue(e) {
 			desc.DeviceClass = model.DeviceClass(textSensorClass(string(desc.DeviceClass), e.Desc.IsEnum()))
 			desc.Unit, desc.StateClass = "", ""

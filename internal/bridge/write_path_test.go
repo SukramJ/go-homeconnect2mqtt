@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hamqtt/publisher"
+
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/profile"
 )
@@ -173,5 +175,37 @@ func TestDispatchEmptyValue(t *testing.T) {
 	}
 	if r := sock.sentTo("/ro/activeProgram"); len(r) != 1 || r[0].Action != homeconnect.ActionDelete {
 		t.Errorf("empty text on a program: %+v, want one DELETE", r)
+	}
+}
+
+// TestEnumNameWinsOverALabel: a member's own name is that member, also when it
+// reads like the label of another one, and a label two members share is
+// refused.
+func TestEnumNameWinsOverALabel(t *testing.T) {
+	b := testBridge()
+	b.cfg.Language = "de"
+	e := homeconnect.NewAppliance(nil, &profile.Description{Entries: []*profile.Entry{{
+		UID: 1, Name: "Muster.Toaster.Setting.Mode", Kind: profile.KindSetting, ProtocolType: profile.ProtocolInteger,
+		Access: "readwrite", Available: true,
+		Enumeration: map[int]string{0: "NormalPlus", 1: "Normal", 2: "Off", 3: "UlOff"},
+	}}}, nil).Entities()[0]
+	for _, c := range []struct {
+		text string
+		want any
+	}{
+		{"Normal", 1},
+		{"NORMAL", 1},
+		{"NormalPlus", 0},
+		{"Normal +", 0},
+		{"Off", 2},
+		{"UlOff", 3},
+		{"Aus (UlOff)", 3},
+		{"Aus", nil},
+		{"3", "3"},
+	} {
+		got, err := b.writeValue(e, publisher.SetValue{Text: c.text})
+		if got != c.want || (err != nil) != (c.want == nil) {
+			t.Errorf("%q = %v, %v, want %v", c.text, got, err, c.want)
+		}
 	}
 }
