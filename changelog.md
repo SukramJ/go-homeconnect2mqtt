@@ -5,6 +5,8 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-30
+
 ### Added
 
 - `WEB_ALLOWED_HOSTS`, `WEB_TRUSTED_PROXIES` and `WEB_ALLOWED_PEERS` say who may
