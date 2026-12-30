@@ -19,6 +19,11 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   within five seconds. An appliance that announced data and did not send it kept
   its worker from reconnecting.
 
+### Changed
+
+- Documentation: `docs/01-protocol.md` §3.5 says what the check value of the AES
+  protocol covers and what it does not.
+
 ## [0.26.0] - 2026-12-30
 
 ### Added

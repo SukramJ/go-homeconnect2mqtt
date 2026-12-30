@@ -124,6 +124,32 @@ A connection that ended with an error is closed at once, without a closing
 handshake. An orderly end sends a close frame and waits for the appliance's for
 at most five seconds (`wsLink`).
 
+### 3.5 What the check value covers
+
+Within one connection a right check value says that the frame is from a holder
+of the key, is unchanged, and is the next one in its direction. Two things are
+outside of it, by the design of the protocol:
+
+- **The connection.** Both chains start from the same values each time, and
+  nothing in the check value names the connection. The frames of an earlier
+  connection, in their order, therefore pass the check in a later one too. The
+  `sID` and the first `msgID` come from the appliance (§6.1), and the answer to
+  `/ci/authentication` has nothing this project knows how to check against the
+  `nonce`.
+- **Liveness.** The ping of §1 is a WebSocket frame and has no check value. Its
+  answer says that something at the address speaks WebSocket, not that the
+  appliance's messages arrive without delay.
+
+So for an `AES` appliance `connected` means that the frames are genuine, not
+that they are recent. The bridge cannot add what is missing from its side alone.
+Two things would have to be known of the appliances first, and are not known
+here: whether each connection's first message differs from those before (if one
+does not, a repeated message is normal and cannot be refused), and whether an
+appliance answers a request that is repeated regularly in an open session (its
+answer would have a check value, unlike that to a ping). Keep `AES` appliances
+and the bridge in a network whose devices you trust. The TLS variant (§4) does
+not have this property: its handshake derives new keys for each connection.
+
 ---
 
 ## 4. TLS with a pre-shared key
