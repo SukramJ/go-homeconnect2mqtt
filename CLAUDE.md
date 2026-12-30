@@ -178,8 +178,9 @@ doubling.
   guard set is `make check` (vet, fmt-check, lint, addon-changelog-check,
   race tests), `make build` and `make version-check`, which cover the lint,
   test and build jobs of `.github/workflows/ci.yml`; its tlspsk job has no
-  `make` target and runs `go vet -tags tlspsk ./...` and
-  `go build -tags tlspsk ./...` with `CGO_ENABLED=1` and the OpenSSL
+  `make` target and runs `go vet -tags tlspsk ./...`,
+  `go build -tags tlspsk ./...` and
+  `go test -race -count=1 -tags tlspsk ./internal/homeconnect` with `CGO_ENABLED=1` and the OpenSSL
   headers. A red pipeline costs a round of coordinator turns.
 - **Agents read what the brief names.** An implementing agent gets the
   file list and the pinned sources in the brief, reads those, and reports

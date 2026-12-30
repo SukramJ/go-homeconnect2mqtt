@@ -130,3 +130,8 @@ jobs:
         run: |
           go vet -tags tlspsk ./...
           go build -tags tlspsk ./...
+      # Only here do the tests of that transport run; the other jobs skip the tag.
+      - name: test (tlspsk)
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 -tags tlspsk ./internal/homeconnect
