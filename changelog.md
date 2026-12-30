@@ -27,6 +27,14 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   wherever they appear, also when the start failed.
 - Library updates: go-bridgeui v0.10.0, go-hamqtt v0.46.0, go-mqtt v1.10.0.
 
+### Fixed
+
+- Text given as an environment variable or as an add-on option stays as typed: a
+  password, a login or a topic that looks like a number or a switch was
+  rewritten, `007` to `7`, `1.50` to `1.5`, `TRUE` to `true`. If your
+  `HC2M_MQTT_TOPIC` or `HC2M_HASS_BASE_TOPIC` does, the bridge now uses it as you
+  typed it: set the shorter form to keep the topics you have.
+
 ## [0.25.0] - 2026-12-24
 
 ### Changed

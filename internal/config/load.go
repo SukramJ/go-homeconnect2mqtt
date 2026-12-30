@@ -148,8 +148,9 @@ func Locate(env Env) (string, bool) {
 // raw[KEY] = coerced(value). The raw map is mutated in place.
 //
 // The keys that hold a list (WEB_ALLOWED_HOSTS, …) are split on commas, every
-// entry trimmed and empty ones dropped. Any other value is coerced in this
-// order:
+// entry trimmed and empty ones dropped. The keys that hold text keep the value
+// as it is typed: a password 007 must not become 7. Any other value is coerced
+// in this order:
 //
 //  1. "true"/"false" (case-insensitive) → bool
 //  2. parseable as int → int
@@ -172,20 +173,29 @@ func applyEnvOverrides(raw map[string]any, env Env) {
 			raw[cfgKey] = normalizeList(strings.Split(val, ","))
 			continue
 		}
+		if textKeys()[cfgKey] {
+			raw[cfgKey] = val
+			continue
+		}
 		raw[cfgKey] = coerceEnvValue(val)
 	}
 }
 
 // listKeys are the YAML keys of [Config]'s list fields.
-var listKeys = sync.OnceValue(func() map[string]bool {
+var listKeys = sync.OnceValue(func() map[string]bool { return keysOf(reflect.TypeFor[[]string]()) })
+
+// textKeys are the YAML keys of [Config]'s string fields.
+var textKeys = sync.OnceValue(func() map[string]bool { return keysOf(reflect.TypeFor[string]()) })
+
+func keysOf(typ reflect.Type) map[string]bool {
 	keys := map[string]bool{}
 	for f := range reflect.TypeFor[Config]().Fields() {
-		if tag := f.Tag.Get("yaml"); tag != "-" && f.Type == reflect.TypeFor[[]string]() {
+		if tag := f.Tag.Get("yaml"); tag != "-" && f.Type == typ {
 			keys[tag] = true
 		}
 	}
 	return keys
-})
+}
 
 // coerceEnvValue applies the bool → int → float → string ladder.
 // Exported only via applyEnvOverrides; tested via Load.
