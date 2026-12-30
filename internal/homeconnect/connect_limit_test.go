@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -159,5 +160,36 @@ func TestConnectLimitCountsEveryRequest(t *testing.T) {
 	}
 	if waited != initRequests {
 		t.Errorf("an attempt waits for %d requests, initRequests is %d", waited, initRequests)
+	}
+}
+
+// stallsAt is a socket that takes nothing any more from the message for one
+// resource on.
+type stallsAt struct {
+	*scriptedSocket
+	resource string
+}
+
+func (s stallsAt) Send(ctx context.Context, message string) error {
+	if strings.Contains(message, `"`+s.resource+`"`) {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return s.scriptedSocket.Send(ctx, message)
+}
+
+// TestLimitDuringTheExchangeIsAHandshakeTimeout: an appliance that was
+// connected when the attempt ran out of time is not reported as unreachable.
+func TestLimitDuringTheExchangeIsAHandshakeTimeout(t *testing.T) {
+	for _, resource := range []string{"/ei/initialValues", "/ci/services", "/ro/allMandatoryValues"} {
+		t.Run(resource, func(t *testing.T) {
+			sock := stallsAt{newScriptedSocket(applianceScript(1, nil)), resource}
+			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+			err := sessionConn{newTestSession(t, sock)}.Connect(ctx)
+			if !errors.Is(err, ErrHandshakeTimeout) || !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("Connect = %v, want ErrHandshakeTimeout", err)
+			}
+		})
 	}
 }

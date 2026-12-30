@@ -19,8 +19,8 @@ const (
 	// CodeCryptoDesync: the encrypted stream failed its check; the keys
 	// do not match the appliance.
 	CodeCryptoDesync diagreport.Code = "crypto-desync"
-	// CodeInitTimeout: the appliance accepted the connection but did not
-	// start the handshake in time.
+	// CodeInitTimeout: the appliance accepted the connection but the
+	// handshake was not complete in time.
 	CodeInitTimeout diagreport.Code = "init-timeout"
 	// CodeServicesForbidden: the appliance refused the service list (403).
 	CodeServicesForbidden diagreport.Code = "services-forbidden"
@@ -82,7 +82,7 @@ func Catalog() diagreport.Catalog {
 			{ID: GuideUseTLSPSKBuild, Text: "Use the add-on or the image built with TLS-PSK (make build-tlspsk); the plain binary only speaks the AES transport."},
 		}},
 		{Code: CodeCryptoDesync, Responsibility: diagreport.ResponsibilityUser, Summary: "The encrypted connection failed its check: the keys do not match the appliance.", Steps: []diagreport.Guide{reload, issue}},
-		{Code: CodeInitTimeout, Responsibility: diagreport.ResponsibilityDevice, Summary: "The appliance accepted the connection but did not start the handshake in time.", Steps: []diagreport.Guide{
+		{Code: CodeInitTimeout, Responsibility: diagreport.ResponsibilityDevice, Summary: "The appliance accepted the connection but the handshake was not complete in time.", Steps: []diagreport.Guide{
 			power,
 			{ID: GuideRaiseHandshake, Text: "Raise HANDSHAKE_TIMEOUT if the appliance is slow to wake up."},
 			issue,

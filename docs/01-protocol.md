@@ -120,9 +120,10 @@ So this project
   advanced,
 - starts both chains anew for each connection.
 
-A connection that ended with an error is closed at once, without a closing
-handshake. An orderly end sends a close frame and waits for the appliance's for
-at most five seconds (`wsLink`).
+After a failed check or read the connection is closed at once, without a closing
+handshake. Any other end, a failed ping included, tries to send a close frame
+and is over within five seconds; when the session has just cancelled its read,
+the connection may already be closed and no frame is sent (`wsLink`).
 
 ### 3.5 What the check value covers
 

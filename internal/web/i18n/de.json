@@ -13,7 +13,7 @@
   "diag.code.device-offline": "Das Gerät ist nicht verbunden.",
   "diag.code.device-unreachable": "Das Gerät ist im Netz nicht erreichbar.",
   "diag.code.feature-not-writable": "Das Gerät bietet dieses Merkmal gerade nicht zum Schreiben an.",
-  "diag.code.init-timeout": "Das Gerät hat die Verbindung angenommen, den Handshake aber nicht rechtzeitig begonnen.",
+  "diag.code.init-timeout": "Das Gerät hat die Verbindung angenommen, aber der Handshake war nicht rechtzeitig abgeschlossen.",
   "diag.code.profile-invalid": "Das Geräteprofil konnte nicht gelesen werden.",
   "diag.code.remote-control-off": "Die Fernsteuerung ist am Gerät aus, oder es wird gerade direkt bedient.",
   "diag.code.response-timeout": "Das Gerät hat eine Anfrage nicht rechtzeitig beantwortet.",

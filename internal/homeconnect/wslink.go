@@ -53,8 +53,9 @@ func (l *wsLink) receive(ctx context.Context, want websocket.MessageType, decode
 	return string(data), nil
 }
 
-// close ends the connection: at once after a failure, else with a close frame
-// and within closeLimit.
+// close ends the connection: at once after a failed read or check, else it
+// tries to send a close frame and is over within closeLimit. A read that was
+// cancelled just before has the library close the connection by itself.
 func (l *wsLink) close() error {
 	if l.failed.Load() {
 		return l.ws.CloseNow()

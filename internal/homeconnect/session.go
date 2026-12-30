@@ -156,7 +156,7 @@ func (s *Session) Connect(ctx context.Context) error {
 	go s.receiveLoop(loopCtx, cs)
 	if err := s.handshake(ctx, cs); err != nil {
 		s.teardownCurrent()
-		return err
+		return exchangeErr(ctx, err)
 	}
 	if s.cfg.Heartbeat > 0 {
 		hb := make(chan struct{})
@@ -166,6 +166,15 @@ func (s *Session) Connect(ctx context.Context) error {
 		go s.heartbeatLoop(loopCtx, cs, hb)
 	}
 	return nil
+}
+
+// exchangeErr marks err as an ErrHandshakeTimeout when the time of the whole
+// attempt ran out while the appliance was connected.
+func exchangeErr(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) && !errors.Is(err, ErrHandshakeTimeout) {
+		return fmt.Errorf("%w: %w", ErrHandshakeTimeout, err)
+	}
+	return err
 }
 
 // Close cancels the receive loop and tears down the socket.
@@ -480,7 +489,7 @@ func (s *Session) PostConnectInit(ctx context.Context, apply func(*Message)) err
 			continue
 		}
 		if !tolerableInit(err) {
-			return err
+			return exchangeErr(ctx, err)
 		}
 		s.logger.Warn("homeconnect."+strings.TrimPrefix(resource, "/ro/"), slog.String("err", err.Error()))
 	}

@@ -72,7 +72,13 @@ appliances the start button is missing or unavailable (HA no. 201, 400).
    until the appliance reports it as `BSH.Common.Root.SelectedProgram`. If the
    appliance refuses, does not report it or has no such feature, nothing is
    started and the request fails. The start button names no program and sends
-   the command alone. Choosing and then starting was not tried on hardware.
+   the command alone. None of this was tried on an appliance. Three limits:
+   - After a start that failed, the program chosen for it can stay chosen at the
+     appliance.
+   - Choosing, waiting and starting share the time of one command, so a request
+     can fail although the command was sent.
+   - A program whose `execution` is `startonly` (`02-data-model.md` §2) may
+     refuse to be chosen, and can then not be started by name.
 3. Any other: `POST /ro/activeProgram` with the program.
 4. Stopping is `DELETE /ro/activeProgram`, and so is `FanOff` of a hood. An
    issue reports 500 for switching the fan off another way (HA no. 386). On a

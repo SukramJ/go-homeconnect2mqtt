@@ -395,9 +395,9 @@ func (a *Appliance) StartProgram(ctx context.Context, programUID int, options []
 
 // startByCommand selects the program, waits until the appliance reports it as
 // the selected one, and sends the command StartProgram. The command starts
-// whatever is selected (docs/05-resilience.md FK-4), and the answer to the
-// selection only says that the request was taken (docs/01-protocol.md §7). ctx
-// bounds the wait.
+// whatever is selected (docs/05-resilience.md FK-4). What the answer to a
+// selection says is not specified, so the start waits for the report. ctx
+// bounds all of it.
 func (a *Appliance) startByCommand(ctx context.Context, programUID int, options []map[string]any) (*Message, error) {
 	if _, ok := a.EntityByName(selectedProgramFeature); !ok {
 		return nil, fmt.Errorf("%w: it has no feature %s", ErrProgramNotSelected, selectedProgramFeature)

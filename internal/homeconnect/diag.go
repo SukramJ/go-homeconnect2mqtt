@@ -11,13 +11,13 @@ import (
 	"github.com/SukramJ/go-bridgeui/diagreport"
 )
 
-// The session's failures a diagnostic report tells apart. Their texts are
-// the ones the session has always logged.
+// The session's failures a diagnostic report tells apart.
 var (
-	// ErrHandshakeTimeout: the appliance accepted the connection, and did
-	// not open the WebSocket or sent no /ei/initialValues within the
-	// handshake timeout (docs/01-protocol.md §6.1).
-	ErrHandshakeTimeout = errors.New("homeconnect: handshake timeout awaiting initialValues")
+	// ErrHandshakeTimeout: the appliance accepted the connection, and the
+	// WebSocket was not open or /ei/initialValues not there within the
+	// handshake timeout (docs/01-protocol.md §6.1), or the exchange did not
+	// end within the limit of the attempt.
+	ErrHandshakeTimeout = errors.New("homeconnect: handshake timeout")
 	// ErrConnectionClosed: the connection ended while a request waited for
 	// its response.
 	ErrConnectionClosed = errors.New("homeconnect: connection closed awaiting response")

@@ -181,7 +181,8 @@ is refused with 403, a different content type with 415):
   text, which stop it. `BSH.Common.Root.ActiveProgram` and `…SelectedProgram` take the
   name of a program. A command takes `true`. On an appliance that is started with the
   command `StartProgram`, a program is started only after the appliance has reported it as
-  the selected one (FK-4); otherwise the request fails and nothing is started.
+  the selected one; otherwise the request fails and the command is not sent. The limits
+  are in FK-4.
 
 Response **202 Accepted** (the appliance took the command; the new state follows via SSE):
 ```json

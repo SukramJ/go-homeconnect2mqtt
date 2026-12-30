@@ -52,7 +52,7 @@ unset field falls back to the heuristic:
 enumeration sensor are German; the published state stays the member's name, and
 templates in the discovery document translate between the two. A `set` accepts
 name and label: a member's own name wins over a label, only the members of that
-enumeration count, and a label that fits several of them is refused. In a
+enumeration count, and a name or a label that fits several of them is refused. In a
 `select`, members that share a label have their name behind it, for example
 `Aus (UlOff)`. The labels are in `internal/i18n/catalog_gen.go`, written for
 this project; a member without one keeps its name.
