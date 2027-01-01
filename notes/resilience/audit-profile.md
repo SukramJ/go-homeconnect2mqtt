@@ -163,8 +163,8 @@ J delivery, L MQTT bridges. The other go-\*2mqtt bridges use the same numbers.
 
 | # | Slice (event, process) | Files | Catalogue topics | Last audit |
 | --- | --- | --- | --- | --- |
-| 1 | Upgrade, downgrade or restore, with the files, options and retained topics of the older version | `internal/config/`, `internal/profile/`, `internal/hass/`, `internal/layout/`, `internal/bridge/migrate.go`, `internal/bridge/tombstone.go`, `script/run.sh`, `addon/`, `Dockerfile` | A, B, J, L | |
-| 2 | The broker or Home Assistant goes and comes back, at start or while running | `cmd/homeconnect2mqtt/main.go`, `internal/bridge/`, `internal/haplane/` | E, I, L | |
-| 3 | An appliance goes and comes back, at start or while running, with commands in between | `internal/homeconnect/`, `internal/bridge/` | E, H, I | |
-| 4 | The bridge starts, stops, crashes or cannot write | `cmd/homeconnect2mqtt/main.go`, `cmd/hc-util/`, `internal/profile/`, `internal/diag/`, `script/run.sh`, `addon/` | C, D, I, J | |
-| 5 | Months of running, with appliances that come and go and callbacks that wait | `internal/bridge/`, `internal/homeconnect/`, `internal/state/`, `internal/web/` | F, G, H | |
+| 1 | Upgrade, downgrade or restore, with the files, options and retained topics of the older version | `internal/config/`, `internal/profile/`, `internal/hass/`, `internal/layout/`, `internal/bridge/migrate.go`, `internal/bridge/tombstone.go`, `script/run.sh`, `addon/`, `Dockerfile` | A, B, J, L | 2027-01-01, 9df5cdc |
+| 2 | The broker or Home Assistant goes and comes back, at start or while running | `cmd/homeconnect2mqtt/main.go`, `internal/bridge/`, `internal/haplane/` | E, I, L | 2027-01-01, 9df5cdc |
+| 3 | An appliance goes and comes back, at start or while running, with commands in between | `internal/homeconnect/`, `internal/bridge/` | E, H, I | 2027-01-01, 9df5cdc |
+| 4 | The bridge starts, stops, crashes or cannot write | `cmd/homeconnect2mqtt/main.go`, `cmd/hc-util/`, `internal/profile/`, `internal/diag/`, `script/run.sh`, `addon/` | C, D, I, J | 2027-01-01, 9df5cdc |
+| 5 | Months of running, with appliances that come and go and callbacks that wait | `internal/bridge/`, `internal/homeconnect/`, `internal/state/`, `internal/web/` | F, G, H | 2027-01-01, 9df5cdc |
