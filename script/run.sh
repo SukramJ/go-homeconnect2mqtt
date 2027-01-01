@@ -21,7 +21,16 @@ if bashio::config.has_value 'mqtt_server'; then
   esac
   export HC2M_MQTT_LOGIN="$(bashio::config 'mqtt_login')"
   export HC2M_MQTT_PASSWORD="$(bashio::config 'mqtt_password')"
-elif bashio::services.available 'mqtt'; then
+else
+  # After a power cut this add-on can start before the broker's.
+  waited=0
+  until bashio::services.available 'mqtt'; do
+    if [ $((waited % 60)) -eq 0 ]; then
+      bashio::log.warning "mqtt_server is empty and Home Assistant offers no MQTT service yet; waiting for it. For a broker of your own set mqtt_server."
+    fi
+    waited=$((waited + 5))
+    sleep 5
+  done
   bashio::log.info "mqtt_server empty; using the Home Assistant MQTT service."
   host="$(bashio::services 'mqtt' 'host')"
   port="$(bashio::services 'mqtt' 'port')"
@@ -35,9 +44,6 @@ elif bashio::services.available 'mqtt'; then
   export HC2M_MQTT_SERVER="${scheme}://${host}:${port}"
   export HC2M_MQTT_LOGIN="$(bashio::services 'mqtt' 'username')"
   export HC2M_MQTT_PASSWORD="$(bashio::services 'mqtt' 'password')"
-else
-  bashio::log.warning "mqtt_server empty and no MQTT service offered; falling back to core-mosquitto:1883."
-  export HC2M_MQTT_SERVER="tcp://core-mosquitto:1883"
 fi
 export HC2M_MQTT_TOPIC="$(bashio::config 'mqtt_topic')"
 

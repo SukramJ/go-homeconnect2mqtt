@@ -7,6 +7,9 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ### Fixed
 
+- **The add-on waits for Home Assistant's MQTT service** when `mqtt_server` is
+  empty and the service is not there yet, as after a power cut. It used to go on
+  with `core-mosquitto` and no login until somebody restarted it.
 - The add-on keeps the keys of the appliances over a start without their
   profile ZIP. It used to delete them at every start and read them from the ZIP
   again; with the ZIP gone from `/share/homeconnect` or not readable, the bridge
