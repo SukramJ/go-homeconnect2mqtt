@@ -26,6 +26,8 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
   reports.
 - The README says what belongs into a backup and what the way back needs. In the
   add-on, switch on **Watchdog**, so that Home Assistant starts it after a crash.
+- Library updates: go-bridgeui v0.13.0, go-hamqtt v0.47.0,
+  go-mqtt v1.10.1, go-ha-catalog v0.6.3.
 
 ### Fixed
 
