@@ -5,6 +5,19 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The add-on keeps the keys of the appliances over a start without their
+  profile ZIP. It used to delete them at every start and read them from the ZIP
+  again; with the ZIP gone from `/share/homeconnect` or not readable, the bridge
+  refused the start for all appliances. Keys that were deleted by an earlier
+  version come back with the ZIP.
+- The bridge waits for the broker at start: a broker that is not ready yet,
+  as after a power cut, is tried again after 1 s at first and at most every
+  30 s later. The bridge used to end after one attempt, and the add-on could
+  stay stopped. An `MQTT_SERVER` that cannot be used still ends the start, and
+  a stop while it waits is a normal stop.
+
 ## [0.27.0] - 2026-12-30
 
 ### Fixed

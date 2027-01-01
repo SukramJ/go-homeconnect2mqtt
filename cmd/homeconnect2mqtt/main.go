@@ -75,6 +75,41 @@ func run(args []string, stderr io.Writer) int {
 	return 0
 }
 
+// mqttStarter is the subset of [*mqtt.Lifecycle] startMQTT drives.
+type mqttStarter interface {
+	Start(ctx context.Context) error
+}
+
+// startMQTT retries the first broker connect with bounded backoff: a broker
+// that is still booting next to this daemon, as after a power cut, is not a
+// configuration error. Lifecycle.Start makes one attempt and reconnects only
+// after a first success. A broker URL nothing can dial is returned at once.
+//
+// firstFailure sees the first failed attempt.
+func startMQTT(ctx context.Context, lc mqttStarter, backoff, maxBackoff time.Duration, logger *slog.Logger, firstFailure func(error)) error {
+	for first := true; ; first = false {
+		err := lc.Start(ctx)
+		if err == nil || errors.Is(err, mqtt.ErrBadBrokerURL) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if first {
+			firstFailure(err)
+		}
+		logger.Warn("mqtt_start_retry",
+			slog.String("err", err.Error()),
+			slog.Duration("retry_in", backoff))
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(backoff):
+		}
+		backoff = min(2*backoff, maxBackoff)
+	}
+}
+
 func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err error) {
 	// A LevelVar rather than a level, because the level is no longer fixed
 	// for the life of the process: `<name>/maintenance/set/loglevel`
@@ -290,7 +325,12 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	// describe a broker connection rather than this process.
 	lc.OnConnect(br.PublishOnline)
 	step = startup.Step(diag.StepMQTT)
-	err = lc.Start(ctx)
+	// The first failure ends the start report, the retries go on: a broker
+	// that never answers leaves a report that says why.
+	err = startMQTT(ctx, lc, time.Second, 30*time.Second, logger, func(err error) {
+		step.End(err)
+		startup.Finish(err)
+	})
 	step.End(err)
 	if err != nil {
 		return fmt.Errorf("mqtt: %w", err)

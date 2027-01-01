@@ -30,7 +30,7 @@ to go-bridgeui v0.12.0.
 | --- | --- | --- | --- | --- | --- |
 | Configuration | add-on: options of the Supervisor, passed as environment, and `/data/config.yaml` with `{}`; else `config.yaml` (container: under `/config`) | add-on: on each start; else by the user | by the user | none | `script/run.sh`, `internal/config` |
 | Appliances with keys | `devices.yaml`; add-on: `/data/devices.yaml` | add-on: on each start, from the options and the inventory; else by the user | from the options or the ZIP | none | `script/run.sh`, `internal/profile/devices.go` |
-| Inventory of keys | add-on: `/data/profiles/inventory.json` (0600) | on each start: removed, then written from the ZIPs in `/share/homeconnect` or from `profile_zip` | from the ZIP | none | `script/run.sh`, `WriteInventory` |
+| Inventory of keys | add-on: `/data/profiles/inventory.json` (0600) | on each start with a ZIP (`/share/homeconnect` or `profile_zip`): new keys replace those of the same appliance, the others stay | from the ZIP | none | `script/run.sh`, `WriteInventory` |
 | Descriptions | `<haId>.json` (0600); add-on: `/data/profiles` | by `hc-util parse`, in the add-on on each start with a ZIP | from the ZIP | none | `SaveDescriptionJSON` |
 | Profile ZIP | add-on: `/share/homeconnect` | by the user | from the Home Connect account | none | `script/run.sh` |
 | `mapping.yaml` | beside the program, from the image | with a release, or by the user outside the add-on | from the release | none | `internal/mapping` |
@@ -77,7 +77,7 @@ points, the documentation does not state it yet and this decision counts.
 | Needs | If it is gone at start | If it goes while running | Code |
 | --- | --- | --- | --- |
 | Valid configuration, appliance list, descriptions, CA file | the process ends with exit 1, also when one appliance alone is not valid; a missing `mapping.yaml` gives a warning | read at start only | `cmd/homeconnect2mqtt/main.go`, `internal/profile` |
-| MQTT broker | one attempt, then the process ends with exit 1 | go-mqtt reconnects; then `connected`, `info`, status items, link states, changed values and documents go out again | `serve`, `PublishOnline` |
+| MQTT broker | tried again after 1 s at first, at most every 30 s later; the web page is not there until then | go-mqtt reconnects; then `connected`, `info`, status items, link states, changed values and documents go out again | `serve`, `PublishOnline` |
 | Appliance | not waited for; tried again after 1 s, growing to 30 s, without end; one attempt takes 260 s at most with the default timeouts | the same; `online` is false, `connected` is 1 when no appliance is reachable | `homeconnect.Manager`, `ConnectLimit` |
 | Home Assistant | nothing waits for it | its birth message sends the documents again | `subscribeBirth`, `republishDiscovery` |
 | Home Connect cloud | not used by the bridge | not used | `docs/06-architecture.md` |
@@ -127,7 +127,7 @@ them starts from the files of an older release or runs for hours.
 | `test` job: `TestTheMigrationRetractsEveryPerEntityConfigBeforeTheDocument` | the order of the change of 0.13.0 | a stop between the two steps |
 | `test` job: `TestIdentityGolden` | ids against a stored list | the list against each older release |
 | `test` job: `TestTheCuratedFlipRemovesWhatItStopsPublishing` | the removals after `full` to `curated` | the way back to `full` |
-| `test` job: `TestABrokerReconnectReassertsTheLinkAsItIsNow`, `TestABrokerReconnectRequeuesValuesThatChangedDuringTheOutage` | changes during a broker outage | a broker that is missing at start |
+| `test` job: `TestABrokerReconnectReassertsTheLinkAsItIsNow`, `TestABrokerReconnectRequeuesValuesThatChangedDuringTheOutage` | changes during a broker outage | a broker that is missing at start: `TestStartWaitsForTheBroker` |
 | `test` job: `TestDeviceRunRestartsAfterPanic` | restart after a panic, `online` false meanwhile | a worker that hangs |
 | `test` job: `TestShutdownStopsDiscoveryBeforeTheOfflineMarker` | the order at the end of a stop | the whole stop and its time |
 | `tlspsk` job | the package `internal/homeconnect` with the TLS-PSK build | a real appliance |

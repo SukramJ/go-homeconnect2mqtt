@@ -107,7 +107,6 @@ fi
 PROFILES="/data/profiles"
 mkdir -p "${PROFILES}"
 INVENTORY="${PROFILES}/inventory.json"
-rm -f "${INVENTORY}"
 
 ZIP_SRC=""
 if bashio::config.has_value 'profile_zip'; then
@@ -121,9 +120,23 @@ elif ls "${SHARE_DIR}"/*.zip >/dev/null 2>&1; then
 fi
 if [ -n "${ZIP_SRC}" ]; then
   bashio::log.info "Parsing profiles from ${ZIP_SRC} -> ${PROFILES}"
-  if ! hc-util parse "${ZIP_SRC}" --out "${PROFILES}" --inventory "${INVENTORY}"; then
-    bashio::log.warning "hc-util parse failed; relying on explicit device fields."
+  # The keys of earlier starts stay until new ones are written completely, and
+  # an appliance whose ZIP is gone keeps its own: without its key the daemon
+  # would refuse the start for all appliances.
+  if hc-util parse "${ZIP_SRC}" --out "${PROFILES}" --inventory "${INVENTORY}.new"; then
+    if [ -f "${INVENTORY}" ] && (umask 077 && jq -s \
+      '.[1] as $new | [.[0][] | select(.haId as $h | all($new[]; .haId != $h))] + $new' \
+      "${INVENTORY}" "${INVENTORY}.new" > "${INVENTORY}.all" 2>/dev/null); then
+      mv -f "${INVENTORY}.all" "${INVENTORY}.new"
+    fi
+    sync
+    mv -f "${INVENTORY}.new" "${INVENTORY}"
+  else
+    bashio::log.warning "hc-util parse failed; using the keys of earlier starts and explicit device fields."
   fi
+  rm -f "${INVENTORY}.new" "${INVENTORY}.all"
+elif [ -f "${INVENTORY}" ]; then
+  bashio::log.info "No profile ZIP found; using the keys of earlier starts."
 fi
 
 # Look up a field from the inventory by haId (empty if absent).
