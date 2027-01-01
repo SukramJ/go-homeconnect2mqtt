@@ -28,10 +28,10 @@ to go-bridgeui v0.12.0.
 
 | State | Where it is kept | Written when | Can it be recreated | Version mark | Code |
 | --- | --- | --- | --- | --- | --- |
-| Configuration | add-on: options of the Supervisor, passed as environment, and `/data/config.yaml` with `{}`; else `config.yaml` (container: under `/config`) | add-on: on each start; else by the user | by the user | none | `script/run.sh`, `internal/config` |
-| Appliances with keys | `devices.yaml`; add-on: `/data/devices.yaml` | add-on: on each start, from the options and the inventory; else by the user | from the options or the ZIP | none | `script/run.sh`, `internal/profile/devices.go` |
+| Configuration | add-on: options of the Supervisor, passed as environment, and `/data/config.yaml` with `{}`; else `config.yaml` (container: under `/config`) | add-on: when it is missing; else by the user | by the user | none | `script/run.sh`, `internal/config` |
+| Appliances with keys | `devices.yaml`; add-on: `/data/devices.yaml` (0600) | add-on: when a start finds other options or keys; written beside and renamed; else by the user | from the options or the ZIP | none | `script/run.sh`, `internal/profile/devices.go` |
 | Inventory of keys | add-on: `/data/profiles/inventory.json` (0600) | on each start with a ZIP (`/share/homeconnect` or `profile_zip`): new keys replace those of the same appliance, the others stay | from the ZIP | none | `script/run.sh`, `WriteInventory` |
-| Descriptions | `<haId>.json` (0600); add-on: `/data/profiles` | by `hc-util parse`, in the add-on on each start with a ZIP | from the ZIP | none | `SaveDescriptionJSON` |
+| Descriptions | `<haId>.json` (0600); add-on: `/data/profiles` | by `hc-util parse`, in the add-on on each start with a ZIP, when the content differs; temporary file, sync, rename | from the ZIP | none | `SaveDescriptionJSON` |
 | Profile ZIP | add-on: `/share/homeconnect` | by the user | from the Home Connect account | none | `script/run.sh` |
 | `mapping.yaml` | beside the program, from the image | with a release, or by the user outside the add-on | from the release | none | `internal/mapping` |
 | Diagnostic reports | `diagreports` under `HC2M_DATA_DIR` (add-on: `/data`), else under the user's state directory, else memory | when a report is kept | no | `diagreport/v1` | `diag.Dir` |
@@ -56,8 +56,10 @@ The files of the bridge have no version mark, apart from the reports (since
 
 `HASS_DISCOVERY` is `curated` by default in the code since 0.6.0, before it was
 `full`; the configuration template sets `full`. A change from `full` to
-`curated` removes the entities that are no longer published. What clears the
-topics of an appliance that is renamed or taken out of the list is not stated.
+`curated` removes the entities that are no longer published. An
+appliance with a new name has new entities; the document of the former name is
+retracted. One that is taken out of the list gets `online` false at the next start
+and keeps the rest (`README.md`, "Appliances that are gone, or renamed").
 
 ## Decided by the owner
 
@@ -76,18 +78,22 @@ points, the documentation does not state it yet and this decision counts.
 
 | Needs | If it is gone at start | If it goes while running | Code |
 | --- | --- | --- | --- |
-| Valid configuration, appliance list, descriptions, CA file | the process ends with exit 1, also when one appliance alone is not valid; a missing `mapping.yaml` gives a warning | read at start only | `cmd/homeconnect2mqtt/main.go`, `internal/profile` |
-| MQTT broker | tried again after 1 s at first, at most every 30 s later; the web page is not there until then | go-mqtt reconnects; then `connected`, `info`, status items, link states, changed values and documents go out again | `serve`, `PublishOnline` |
+| Valid configuration, appliance list, descriptions, CA file | the process ends with exit 1. One appliance that is not valid is left out, unless it is the only one; entries that clash end the start; a missing `mapping.yaml` gives a warning | read at start only | `cmd/homeconnect2mqtt/main.go`, `internal/profile` |
+| MQTT broker | tried again after 1 s at first, at most every 30 s later; the web page and the appliances run meanwhile | go-mqtt reconnects; then `connected`, `info`, status items, link states, changed values and documents go out again | `serve`, `PublishOnline` |
 | Appliance | not waited for; tried again after 1 s, growing to 30 s, without end; one attempt takes 260 s at most with the default timeouts | the same; `online` is false, `connected` is 1 when no appliance is reachable | `homeconnect.Manager`, `ConnectLimit` |
-| Home Assistant | nothing waits for it | its birth message sends the documents again | `subscribeBirth`, `republishDiscovery` |
+| Home Assistant | nothing waits for it | its birth message sends the documents again | `subscribeBirth`, `resendDiscovery` |
 | Home Connect cloud | not used by the bridge | not used | `docs/06-architecture.md` |
-| Free web port | the web server's error ends the process | does not apply | `internal/web` |
+| Free web port | the bridge runs without the page and tries again, at most every 30 s | does not apply | `internal/web` |
 | Supervisor or Docker | the add-on manifest names no watchdog; the image has no health check | the same | `addon/config.yaml`, `Dockerfile` |
 
 A panic in the work for one appliance restarts only that work, after 1 s,
-growing to 30 s. On a stop the appliances end first, then the commands (5 s),
-then discovery, `connected` 0 and the broker connection (5 s together). The
-time the Supervisor allows is not stated.
+growing to 30 s. On a stop the appliances and the web server end first, then the
+commands (5 s), then discovery, `connected` 0 and the broker connection; the whole
+takes 9 s at most, or 3 s after the commands. The time the Supervisor allows is not
+stated.
+
+What the broker does not accept on a connection that stays is sent again after 2 s,
+growing to 30 s (`internal/bridge/outage.go`).
 
 The add-on runs without a `USER` line, with `/data`, `/share` (read and write)
 and `/ssl` (read only). The container runs as uid 65532.
@@ -102,7 +108,9 @@ and `/ssl` (read only). The container runs as uid 65532.
 | Bridge stops or dies | `connected` becomes 0 | `README.md` |
 | Restart command | accepted only where something starts the bridge again; refused in the add-on | `README.md`, `addon/DOCS.md` |
 | Reports over a restart | kept, 20 per kind, where a data directory exists | `README.md` |
-| Backup and restore, full disk, power cut, months of running | not stated | |
+| Backup and the way back | what to keep; the ZIPs before a way back to 0.27.0 or older | `README.md`, `addon/DOCS.md` |
+| Full disk, power cut | files are replaced whole; the add-on goes on with those of the last start | `docs/05-resilience.md` |
+| Months of running | not stated | |
 
 ## Growth
 
@@ -112,7 +120,7 @@ and `/ssl` (read only). The container runs as uid 65532.
 | Features and topics | the description of the appliance | `internal/profile` |
 | One message of an appliance | 1 MiB | `internal/homeconnect` |
 | Descriptions in `/data/profiles` | not stated | `script/run.sh` |
-| Retained topics of appliances that are gone | not stated | |
+| Retained topics of appliances that are gone | none; cleared by hand | `README.md` |
 | Reports | 20 per kind | go-bridgeui |
 
 ## Checks that already run
@@ -128,6 +136,9 @@ them starts from the files of an older release or runs for hours.
 | `test` job: `TestIdentityGolden` | ids against a stored list | the list against each older release |
 | `test` job: `TestTheCuratedFlipRemovesWhatItStopsPublishing` | the removals after `full` to `curated` | the way back to `full` |
 | `test` job: `TestABrokerReconnectReassertsTheLinkAsItIsNow`, `TestABrokerReconnectRequeuesValuesThatChangedDuringTheOutage` | changes during a broker outage | a broker that is missing at start: `TestStartWaitsForTheBroker` |
+| `test` job: `internal/bridge/outage_test.go` | birth message, refused subscriptions and publishes, former name, appliance taken out, unusable entry, late broker | a real broker and Home Assistant |
+| `test` job: `cmd/homeconnect2mqtt/run_test.go` | page without a broker, taken port, the time of a stop | |
+| `test` job: `script/run_test.go` | files of the last start, damaged inventory, options as values | the real Supervisor |
 | `test` job: `TestDeviceRunRestartsAfterPanic` | restart after a panic, `online` false meanwhile | a worker that hangs |
 | `test` job: `TestShutdownStopsDiscoveryBeforeTheOfflineMarker` | the order at the end of a stop | the whole stop and its time |
 | `tlspsk` job | the package `internal/homeconnect` with the TLS-PSK build | a real appliance |
@@ -136,7 +147,10 @@ them starts from the files of an older release or runs for hours.
 
 | Limit | Where it is recorded |
 | --- | --- |
-| The sweep leaves topics of appliances that are not configured | `internal/bridge/migrate.go` |
+| The sweep leaves topics of appliances that are not configured, except `online` | `internal/bridge/migrate.go`, `outage.go` |
+| The documents stay after `HASS_ENABLE` was switched off; so do the topics under a former `MQTT_TOPIC` | `README.md` |
+| `/api/health` says ok without a broker and without appliances | `docs/08-web-api.md` |
+| A command for an appliance that is away is refused, "stop program" too | owner, 2027-01-01 |
 | The restart command is refused in the add-on | `addon/DOCS.md` |
 | One old configuration key has no effect instead of stopping the start (`MQTT_RETAIN`) | changelog, 0.15.0 |
 

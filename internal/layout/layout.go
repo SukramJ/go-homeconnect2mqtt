@@ -118,6 +118,12 @@ func (i Instance) Connected() string { return i.sh.Connected() }
 // second level, which is what the state plane's collision guard is told.
 func (i Instance) SetFilter() string { return i.sh.Name() + "/" + hatopic.FunctionSet + "/#" }
 
+// OnlineFilter matches the `online` item of every appliance of this instance,
+// the configured ones and others: `<name>/status/+/online`.
+func (i Instance) OnlineFilter() string {
+	return i.sh.Name() + "/" + hatopic.FunctionStatus + "/+/" + itemOnline
+}
+
 // Device is the layout of one appliance.
 func (i Instance) Device(haID string) Device { return Device{sh: i.sh, haID: haID} }
 

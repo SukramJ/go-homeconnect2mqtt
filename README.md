@@ -133,6 +133,10 @@ Notes:
   `WEB_PASSWORD` when the port is reachable from your network. Without them the
   page answers its IP address and `localhost` only; see
   [Who may open the web UI](#who-may-open-the-web-ui).
+- **Data:** the image has a volume `/data` (`HC2M_DATA_DIR`) for the diagnostic
+  reports. To keep them over an update, give it a name: `-v homeconnect2mqtt:/data`.
+  With `--user`, as above, that user needs the right to write there; without it
+  the reports stay in memory.
 - **Restarts:** with a restart policy (`--restart`, `restart:`) the daemon's
   `maintenance/set/restart` topic works as intended. Without one, set
   `HC2M_SUPERVISED=0` (see [Maintenance](#maintenance)).
@@ -204,8 +208,9 @@ source is logged once per device at `warn`
 because a renamed file yields whatever it was renamed to: pin the haId with
 `haid:` or by re-running `hc-util parse`, knowing that a different haId set
 later moves that appliance's topics once. Only a device none of the three
-yields a valid haId for is **refused at start**, with the device named; so are
-two devices that resolve to the same segment. It never falls back to the
+yields a valid haId for is **left out**, with the device named in the log, in
+the start report and on the page (when it is the only one, the start ends); two devices that resolve to the same segment
+are refused at start. It never falls back to the
 device name, because the topics would then move a second time once the haId is
 filled in.
 
@@ -251,10 +256,35 @@ the discovery document re-points every entity to the new topics and keeps its
   the log says so once per appliance at `warn`. Add `haid:` (or re-run
   `hc-util parse`) to silence it. Only an appliance whose description file was
   renamed to something that is not an haId — e.g. `Geschirrspüler.json` — is
-  refused at start, naming the device.
+  left out, naming the device; when it is the only one, the start ends.
 - **Rolling back to 0.14.x** needs no manual step: it republishes its own
   discovery document and its own topics. The 0.15.0 tree stays retained until
   the next 0.15.0 start, whose sweep clears the old one again.
+
+### Appliances that are gone, or renamed
+
+An appliance you take out of `devices.yaml` gets `<name>/status/<haId>/online`
+false at the next start. Its values, its entities and their history stay until
+you delete the device in Home Assistant; its status topics stay on the broker
+until you clear them.
+
+An appliance that gets a new `name` has the same topics, because they carry its
+haId. Its entities are new ones, because their ids carry the name, and the bridge
+removes the document of the former name.
+
+Two things the bridge leaves, for you to clear on the broker (an empty retained
+message): the topics under a former `MQTT_TOPIC`, and the discovery documents
+`<hass_base_topic>/device/<appliance slug>/config` after `HASS_ENABLE` was
+switched off.
+
+### Backup, and the way back
+
+Keep `config.yaml`, `devices.yaml` and the `<haId>.json` descriptions, or the
+profile ZIPs they come from. `devices.yaml`, the ZIPs and the add-on's
+`inventory.json` hold the keys of your appliances: store the copy accordingly.
+Before you go back to an older release, make such a copy. In the add-on, put the
+profile ZIPs into `/share/homeconnect` before you go back to 0.27.0 or older:
+those releases delete the stored keys at every start and read them from the ZIPs.
 
 ### Maintenance
 
@@ -322,8 +352,8 @@ appliance that has every feature of `mapping.yaml`), or replacing
 an appliance's description file — deletes those entities from Home Assistant,
 together with their recorder history and anything that references them.
 
-A device document does not delete a component by leaving it out, so the
-document carries a *tombstone* for each one instead: an entry holding a
+Up to 2026.12 Home Assistant does not delete a component that a device document
+leaves out (from 2027.1 on it does), so the document carries a *tombstone* for each one instead: an entry holding a
 platform and nothing else, which is Home Assistant's own form for a removal.
 To know what it published last time, the daemon reads its previous document
 back from the broker once per connection, immediately before the first

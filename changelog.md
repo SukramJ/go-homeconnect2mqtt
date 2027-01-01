@@ -5,7 +5,52 @@ follows Keep a Changelog; versions track `internal/version/version.go`.
 
 ## [Unreleased]
 
+### Changed
+
+- **The appliances and the web page start first**, before the broker, and the page
+  says when the broker is missing. A taken web port no longer ends the bridge: it
+  logs the error and tries again.
+- **One unusable appliance no longer stops the others.** An entry of
+  `devices.yaml` without a key or an haId, or a description that is missing or
+  cannot be read, costs this appliance only; the log, the start report and the page
+  name it. Entries that clash still end the start, and so does the only
+  appliance when it is unusable.
+- **`/api/health` stays at 200** without the broker and with appliances switched
+  off. It used to answer 503, and a health check then restarted a bridge that was
+  working.
+- An appliance that is taken out of the configuration while the bridge is stopped
+  gets `online` false at the next start. Its values and entities stay.
+- **The document of a former name is removed** when an appliance gets a new one.
+  Home Assistant used to show the appliance twice.
+- The container image has a volume `/data` (`HC2M_DATA_DIR`) for the diagnostic
+  reports.
+- The README says what belongs into a backup and what the way back needs. In the
+  add-on, switch on **Watchdog**, so that Home Assistant starts it after a crash.
+
 ### Fixed
+
+- **A power cut or a full disk at the start of the add-on no longer damages the
+  descriptions of all appliances.** They were written in place at every start;
+  now a file is replaced only when it changes and its new content is complete. The
+  add-on also starts when nothing can be written, or with a damaged
+  `inventory.json`.
+- **A newer profile ZIP beside the old one** of the same appliance no longer
+  prevents the start; the one modified last counts.
+- A restart of Home Assistant brings the documents again. The bridge used to
+  recognise them as unchanged and sent nothing.
+- What the broker did not accept is sent again while the connection stands:
+  `connected`, `online`, values and documents. A refused subscription is made
+  again; it used to end the bridge.
+- An appliance that no longer answers requests is connected anew, although its
+  connection still stands. First values it refused are asked for again.
+- An appliance that accepts a connection and drops it at once is tried with a
+  growing pause, and one that is off for days is in the log once an hour.
+- A command during the setup of a connection is refused instead of sent with a
+  wrong number.
+- Quotes and backslashes in the add-on's options no longer break `devices.yaml`.
+- The add-on stops with an error when the Supervisor does not answer at its
+  start, instead of going on with empty settings.
+- With a broker that answers, a stop takes at most about nine seconds.
 
 - **The add-on waits for Home Assistant's MQTT service** when `mqtt_server` is
   empty and the service is not there yet, as after a power cut. It used to go on

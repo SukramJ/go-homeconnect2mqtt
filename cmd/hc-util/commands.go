@@ -158,6 +158,11 @@ func connTestCmd(args []string, stdout, stderr io.Writer) error {
 	logger := newLogger(stderr)
 	var failures int
 	for _, dc := range devices {
+		if err := dc.Validate(); err != nil {
+			failures++
+			fprintf(stdout, "✗ %s: %v\n", dc.Name, err)
+			continue
+		}
 		if err := testOne(dc, logger, stdout); err != nil {
 			failures++
 			fprintf(stdout, "✗ %s: %v\n", dc.Name, err)

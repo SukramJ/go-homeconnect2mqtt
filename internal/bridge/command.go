@@ -32,7 +32,7 @@ import (
 // Stop.
 const commandDrainTimeout = 5 * time.Second
 
-// subscribeCommands wires the inbound half onto publisher.CommandRouter:
+// commandRouter wires the inbound half onto publisher.CommandRouter:
 // one route per device, covering that device's command sub-tree, plus the
 // instance's maintenance commands.
 //
@@ -80,7 +80,10 @@ const commandDrainTimeout = 5 * time.Second
 // command tree for the same reason (see migrate.go), and the birth
 // subscription is under the discovery prefix, so neither can multiply a
 // command.
-func (b *Bridge) subscribeCommands(ctx context.Context) error {
+//
+// It only builds the router. [Bridge.subscribe] starts it, because a broker that
+// is away or refuses a subscription is no reason to end.
+func (b *Bridge) commandRouter(ctx context.Context) (*publisher.CommandRouter, error) {
 	router := publisher.NewCommandRouter(gomqtt.Transport(b.mqtt), b.commandConfig(ctx))
 	for _, d := range b.devices {
 		dev := d
@@ -91,23 +94,19 @@ func (b *Bridge) subscribeCommands(ctx context.Context) error {
 			// A rejected route is a composition mistake — a malformed
 			// filter, a duplicate, an overlap — not a broker condition,
 			// so it fails the boot rather than being retried.
-			return fmt.Errorf("bridge: route %s: %w", filter, err)
+			return nil, fmt.Errorf("bridge: route %s: %w", filter, err)
 		}
 	}
 	if b.instance != nil {
 		if err := b.instance.Register(router); err != nil {
-			return fmt.Errorf("bridge: maintenance route: %w", err)
+			return nil, fmt.Errorf("bridge: maintenance route: %w", err)
 		}
 	}
-	if err := router.Start(ctx); err != nil {
-		return err
-	}
-	b.commands = router
-	return b.subscribeBirth(ctx)
+	return router, nil
 }
 
 // commandConfig is the router's policy, in one function rather than a
-// literal inside subscribeCommands.
+// literal inside commandRouter.
 //
 // It is a function for the same reason mqttClientConfig is one: two of
 // these fields are policy an assertion has to be able to reach.
@@ -182,15 +181,15 @@ func shouldDispatch(d *Device, topic string, retained bool) bool {
 // subscribeBirth watches the Home Assistant status topic and re-publishes
 // discovery for every device when HA comes back online (docs/04 §6.3).
 //
-// The re-publish goes through [Bridge.republishDiscovery] rather than
-// looping over the devices here, and that is the fix for a race this
+// For the announcement the broker retained it goes through
+// [Bridge.republishDiscovery] rather than looping over the devices here, and that is the fix for a race this
 // handler drove rather than merely risked.
 //
 // Home Assistant publishes homeassistant/status RETAINED, and this handler
 // deliberately keeps retained deliveries (an HA that came up before this
 // daemon did announced itself once, and the replay is the only copy this
 // daemon will ever see). So the broker replays `online` INLINE on the
-// SUBSCRIBE below — which Run performs in subscribeCommands, BEFORE
+// SUBSCRIBE below — which [Bridge.settle] makes BEFORE
 // refreshDiscoveryOnce and before `started` closes. A handler that
 // published the fleet directly therefore published every appliance's
 // document into precisely the window HASS_DISCOVERY_REFRESH was about to
@@ -222,7 +221,15 @@ func (b *Bridge) subscribeBirth(ctx context.Context) error {
 		// publishes and the adapter calls this handler synchronously
 		// inline, so a pass run here would stall PUBACK/PINGRESP
 		// processing. See [mqtt.MessageHandler].
-		go b.republishDiscovery(ctx)
+		//
+		// A retained announcement comes with every subscription, so beside the
+		// pass of the connection, which writes the same documents; only a live
+		// one says that Home Assistant has started now.
+		pass := b.resendDiscovery
+		if msg.Retain {
+			pass = b.republishDiscovery
+		}
+		go b.guard("birth", func() { pass(ctx) })
 	})
 	return err
 }

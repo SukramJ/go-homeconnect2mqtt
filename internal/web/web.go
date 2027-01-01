@@ -20,6 +20,7 @@ import (
 	"github.com/SukramJ/go-bridgeui"
 	"github.com/SukramJ/go-bridgeui/diagreport"
 
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/bridge"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/config"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/state"
 )
@@ -61,6 +62,8 @@ type Config struct {
 	// Onboarding adds the device profile and the learn recording to the
 	// diagnostics section; nil hides them.
 	Onboarding bridgeui.Onboarding
+	// Unusable are the entries the bridge runs without; the page names them.
+	Unusable []bridge.Unusable
 }
 
 // layout is the Home Connect page: an appliance's state, its programs and
@@ -94,7 +97,7 @@ func New(cfg Config, store *state.Store, dispatch Dispatcher, version VersionInf
 		// The bundles are embedded and covered by a test.
 		panic("web: " + err.Error())
 	}
-	a := &adapter{store: store, dispatch: dispatch, version: version.Version, mqttUp: mqttUp, cfg: app}
+	a := &adapter{store: store, dispatch: dispatch, version: version.Version, mqttUp: mqttUp, cfg: app, unusable: cfg.Unusable}
 	a.problems.OnAdd = a.notifier.Notify
 	r := &routes{store: store, dispatch: dispatch, version: version, logger: logger}
 	return bridgeui.New(bridgeui.Options{
@@ -109,9 +112,9 @@ func New(cfg Config, store *state.Store, dispatch Dispatcher, version VersionInf
 		Language:       app.Language,
 		Layout:         layout,
 		Translations:   tr,
-		// docs/08-web-api.md: /api/health is a readiness probe.
-		HealthProbe: true,
-		Routes:      r.register,
+		// A taken port costs the page, not the bridge.
+		RetryBind: true,
+		Routes:    r.register,
 		// The diagnostics section: the reports, their downloads and the
 		// issue actions (go-bridgeui diagreport).
 		Reports:    cfg.Reports,

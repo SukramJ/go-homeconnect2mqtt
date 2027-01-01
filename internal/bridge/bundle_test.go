@@ -653,10 +653,10 @@ func gateOf(b *Bridge) func() bool {
 
 // preGateWrites is everything written before the one-shot
 // HASS_DISCOVERY_REFRESH migration finished, except the migration's own
-// work.
+// work and the instance's own status topics, which the workers publish from the
+// start and the migration does not touch.
 //
-// The exception is exactly the refresh's retraction list and nothing else,
-// which is what makes the rest attributable. refreshDiscoveryOnce clears
+// The other exception is exactly the refresh's retraction list, which is what makes the rest attributable. refreshDiscoveryOnce clears
 // what the snapshot window found plus the device documents it names
 // explicitly; the test seeds a retained tree holding no discovery config
 // at all, so the migration's entire output is a retraction of each
@@ -670,6 +670,9 @@ func preGateWrites(rec *subRecorder, refreshOwns []string) []string {
 	var out []string
 	for _, p := range rec.pubs {
 		if !p.preGate {
+			continue
+		}
+		if strings.HasPrefix(p.topic, pinRoot+"/") {
 			continue
 		}
 		if p.retraction && slices.Contains(refreshOwns, p.topic) {
@@ -759,7 +762,7 @@ func smallBridgeWith(
 // And it is not a race that needs bad luck, it is a race with a driver.
 // Home Assistant publishes homeassistant/status RETAINED, this handler
 // deliberately keeps retained deliveries, and Run subscribes it inside
-// subscribeCommands — BEFORE refreshDiscoveryOnce. So the broker replays
+// subscribe — BEFORE refreshDiscoveryOnce. So the broker replays
 // `online` the instant the subscription exists and the birth pass runs
 // against a fleet the refresh is about to delete: 687 retractions and a
 // ~473 KB document written, the refresh then retracting that document,

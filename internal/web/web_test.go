@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/bridge"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/config"
@@ -80,11 +82,13 @@ func TestHealthOK(t *testing.T) {
 	}
 }
 
-func TestHealthDegradedWhenMQTTDown(t *testing.T) {
+// TestHealthStaysGreenWithoutTheBroker: a container's health check restarts the
+// bridge, and that brings no broker back. The page names what is missing.
+func TestHealthStaysGreenWithoutTheBroker(t *testing.T) {
 	ts, _ := newTestServer(t, stubDispatch{}, false)
 	code, m := getJSON(t, ts.URL+"/api/health")
-	if code != 503 || m["status"] != "degraded" {
-		t.Errorf("health = %d %v, want 503 degraded", code, m["status"])
+	if code != http.StatusOK || m["status"] != "ok" {
+		t.Errorf("health = %d %v, want 200 ok", code, m["status"])
 	}
 }
 
@@ -188,12 +192,22 @@ func TestSetBodySizeLimit(t *testing.T) {
 	}
 }
 
-// TestRunListenError checks that Run wraps and returns a listen failure.
-func TestRunListenError(t *testing.T) {
+// TestRunOutlivesAListenError checks that an address nobody can listen on costs
+// the page and not the bridge. Bite: drop RetryBind.
+func TestRunOutlivesAListenError(t *testing.T) {
 	store := state.New()
 	srv := New(Config{Bind: "127.0.0.1:-1"}, store, stubDispatch{}, VersionInfo{}, nil, slog.New(slog.DiscardHandler))
-	if err := srv.Run(context.Background()); err == nil {
-		t.Fatal("Run with invalid bind should return an error")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- srv.Run(ctx) }()
+	select {
+	case err := <-done:
+		t.Fatalf("Run ended with %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	cancel()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Errorf("Run = %v", err)
 	}
 }
 

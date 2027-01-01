@@ -52,6 +52,9 @@ type Deps struct {
 	// (mqtt-smarthome 2.0 §6, §7). Nil publishes neither.
 	Instance *publisher.Instance
 
+	// MQTTConnected reports whether the broker is connected; nil means always.
+	MQTTConnected func() bool
+
 	// Reports records the diagnostic reports of the connections and the
 	// refused commands; nil records none.
 	Reports *diagreport.Store
@@ -80,8 +83,25 @@ type Bridge struct {
 	linked map[string]bool
 
 	// commands is the inbound half: one route per device, handlers run on
-	// router workers rather than on the transport's read loop.
-	commands *publisher.CommandRouter
+	// router workers rather than on the transport's read loop. subMu guards it,
+	// life (Run's context) and which subscriptions the broker has acknowledged.
+	subMu               sync.Mutex
+	commands            *publisher.CommandRouter
+	life                context.Context //nolint:containedctx // the lifetime of the subscriptions, which two callers make
+	commandsUp, birthUp bool
+
+	// mqttUp reports whether the broker is connected; nil means always.
+	mqttUp func() bool
+	// connected wakes [Bridge.awaitBroker], failed [Bridge.keepPublished].
+	connected, failed chan struct{}
+	// levelMu is held by the one that publishes the level, levelOwed says that
+	// it has changed or was refused, infoOwed that `<name>/info` was refused,
+	// birthOwed that the answer to a birth message was.
+	levelMu                        sync.Mutex
+	levelOwed, infoOwed, birthOwed atomic.Bool
+
+	// unusable are the entries the bridge runs without.
+	unusable []Unusable
 
 	// Command write-window retry budget (FK-5).
 	cmdRetries    int
@@ -97,6 +117,9 @@ type Bridge struct {
 	// what it is about to write.
 	started  chan struct{}
 	startOne sync.Once
+	// running is set while Run is active: from then on a document waits for
+	// started, and heldBack remembers that one did.
+	running, heldBack atomic.Bool
 
 	// discoveryStopped closes the shutdown window. See [Bridge.StopDiscovery].
 	discoveryStopped atomic.Bool
@@ -130,8 +153,15 @@ type Bridge struct {
 	prior priorDocuments
 }
 
-// New builds the bridge and all device workers. It fails fast on a
-// misconfigured device so startup errors surface immediately.
+// Unusable is an appliance entry the bridge runs without, and why.
+type Unusable struct {
+	Name string
+	Err  error
+}
+
+// New builds the bridge and all device workers. An entry that is unusable by
+// itself is left out ([Bridge.Unusable]); two that clash are refused, and so is
+// a configuration without a usable one.
 func New(deps Deps) (*Bridge, error) {
 	if deps.Config == nil {
 		return nil, fmt.Errorf("bridge: nil config")
@@ -166,12 +196,16 @@ func New(deps Deps) (*Bridge, error) {
 		cmdRetryDelay: time.Second,
 		reconciling:   map[string]bool{},
 		started:       make(chan struct{}),
+		mqttUp:        deps.MQTTConnected,
+		connected:     make(chan struct{}, 1),
+		failed:        make(chan struct{}, 1),
 	}
 	byHaID := map[string]string{}
 	for i := range deps.Devices {
 		dev, err := buildDevice(b, deps.Devices[i])
 		if err != nil {
-			return nil, err
+			b.unusable = append(b.unusable, Unusable{Name: deps.Devices[i].Config.Name, Err: err})
+			continue
 		}
 		// One appliance, one topic tree and one command route: two entries
 		// resolving to the same segment — an haid given twice, or two
@@ -191,7 +225,11 @@ func New(deps Deps) (*Bridge, error) {
 		}
 	}
 	if len(b.devices) == 0 {
-		return nil, fmt.Errorf("bridge: no devices configured")
+		errs := []error{errors.New("bridge: no usable device configured")}
+		for _, u := range b.unusable {
+			errs = append(errs, u.Err)
+		}
+		return nil, errors.Join(errs...)
 	}
 	return b, nil
 }
@@ -199,31 +237,36 @@ func New(deps Deps) (*Bridge, error) {
 // Devices returns the configured device workers.
 func (b *Bridge) Devices() []*Device { return b.devices }
 
+// Unusable returns the entries the bridge runs without.
+func (b *Bridge) Unusable() []Unusable { return b.unusable }
+
 // Run starts one isolated worker per device and blocks until the context
 // is cancelled. Each worker reconnects independently; a single device
-// failure never stops the others (FK-1).
+// failure never stops the others (FK-1). The broker may be away: what needs it
+// waits for it ([Bridge.settle]).
 func (b *Bridge) Run(ctx context.Context) error {
-	if err := b.subscribeCommands(ctx); err != nil {
-		return fmt.Errorf("bridge: subscribe commands: %w", err)
+	b.running.Store(true)
+	router, err := b.commandRouter(ctx)
+	if err != nil {
+		return err
 	}
+	b.subMu.Lock()
+	b.commands, b.life = router, ctx
+	b.subMu.Unlock()
 	// Stopped before the daemon's `connected` 0 marker goes out: a command
 	// accepted after this daemon has announced itself gone would be
 	// executed by nobody and acknowledged by nothing. Stop drains, so it
 	// blocks on whatever a handler is doing.
-	defer b.stopCommands()      //nolint:contextcheck // the drain is deliberately bounded independently of ctx: Run's ctx is cancelled by the time this fires, and a handler mid-write still has to finish
-	b.refreshDiscoveryOnce(ctx) // one-shot HASS_DISCOVERY_REFRESH migration
-	// Released only now: PublishOnline's republish waits here, so the very
-	// first connect's republish cannot publish a device document into the
-	// window HASS_DISCOVERY_REFRESH is about to clear.
-	b.startOne.Do(func() { close(b.started) })
+	defer b.stopCommands() //nolint:contextcheck // the drain is deliberately bounded independently of ctx: Run's ctx is cancelled by the time this fires, and a handler mid-write still has to finish
 	g, gctx := errgroup.WithContext(ctx)
-	// The pre-0.15.0 layout's retained leftovers. Its own goroutine: the
-	// window is seconds long and nothing the workers publish depends on it,
-	// because the old and the new tree are disjoint by construction.
-	g.Go(func() error {
-		b.sweepLegacy(gctx)
-		return nil
-	})
+	for what, loop := range map[string]func(context.Context){
+		"settle": b.settle, "subscriptions": b.keepSubscribed, "publishes": b.keepPublished,
+	} {
+		g.Go(func() error {
+			b.guard(what, func() { loop(gctx) })
+			return nil
+		})
+	}
 	if b.instance != nil {
 		g.Go(func() error {
 			if err := b.instance.RunStats(gctx); err != nil && !errors.Is(err, publisher.ErrStatsOff) && !errors.Is(err, context.Canceled) {
@@ -247,7 +290,7 @@ func (b *Bridge) Run(ctx context.Context) error {
 		})
 	}
 	b.logger.Info("bridge.started", slog.Int("devices", len(b.devices)))
-	err := g.Wait()
+	err = g.Wait()
 	b.logger.Info("bridge.stopped")
 	return err
 }
@@ -265,19 +308,21 @@ func (b *Bridge) Run(ctx context.Context) error {
 func (b *Bridge) PublishOnline(ctx context.Context) {
 	b.plane.Reconnect()
 	if err := b.plane.AnnounceOnline(ctx); err != nil {
-		b.logger.Warn("bridge.online_failed", slog.String("err", err.Error()))
+		b.logger.Log(ctx, b.publishLevel(), "bridge.online_failed", slog.String("err", err.Error()))
+		b.noteFailed()
 	}
-	if b.instance != nil {
-		if err := b.instance.AnnounceInfo(ctx); err != nil {
-			b.logger.Warn("bridge.info_failed", slog.String("err", err.Error()))
-		}
+	b.announceInfo(ctx)
+	select {
+	case b.connected <- struct{}{}:
+	default:
 	}
 	// Off the hook's goroutine: mqtt.Lifecycle runs OnConnect callbacks
 	// inline on the reconnect loop, and a callback that blocks stalls every
 	// later reconnect attempt. The status replay is one publish per item,
 	// and the discovery republish is a snapshot window and a ~460 KB
 	// document per appliance.
-	go func() {
+	go b.guard("reconnect", func() {
+		b.subscribe() //nolint:contextcheck // the subscriptions live as long as Run, not as this connection
 		b.republishStatus(ctx)
 		// After the replay, never before it: the replay re-sends what the
 		// broker last accepted, which for a value that changed during the
@@ -287,7 +332,7 @@ func (b *Bridge) PublishOnline(ctx context.Context) {
 			b.requeueValues(d)
 		}
 		b.republishDiscovery(ctx)
-	}()
+	})
 }
 
 // republishStatus re-sends every status item on the new connection, with
@@ -297,16 +342,18 @@ func (b *Bridge) republishStatus(ctx context.Context) {
 	rctx, cancel := context.WithTimeout(ctx, bundlePublishTimeout)
 	defer cancel()
 	if n, err := b.plane.RepublishStatus(rctx); err != nil {
-		b.logger.Warn("bridge.status_replay", slog.Int("sent", n), slog.String("err", err.Error()))
+		b.logger.Log(ctx, b.publishLevel(), "bridge.status_replay", slog.Int("sent", n), slog.String("err", err.Error()))
+		b.noteFailed()
 	}
 }
 
 // republishDiscovery re-publishes every appliance's device document.
 //
-// It is the ONE asynchronous fleet-wide discovery pass this daemon has:
-// the (re)connect hook above and the Home Assistant birth handler (see
-// [Bridge.subscribeBirth]) both call it, rather than each looping over the
-// devices itself. That is not tidiness. The gate below — waiting for
+// The (re)connect hook above, [Bridge.settle] for what was held back until the
+// one-shot refresh and, for the announcement a broker retained, the Home
+// Assistant birth handler (see [Bridge.subscribeBirth]) all call it, rather
+// than each looping over the devices itself. [Bridge.resendDiscovery], the
+// answer to a Home Assistant that has just started, waits for the same gate. That is not tidiness. The gate below — waiting for
 // `started`, so the one-shot HASS_DISCOVERY_REFRESH migration cannot be
 // raced — is an invariant of the DAEMON, not of one caller, and the birth
 // handler used to walk past it: Home Assistant's status topic is retained,
@@ -329,7 +376,8 @@ func (b *Bridge) republishStatus(ctx context.Context) {
 // appliance's entities missing until the daemon itself was restarted. With one document per appliance instead
 // of 687 topics it costs the whole fleet at once rather than piecemeal.
 //
-// publisher.Runtime.Republish is deliberately NOT the mechanism. It re-sends
+// publisher.Runtime.Republish is deliberately NOT the mechanism here, as it is
+// for a Home Assistant that starts ([Bridge.resendDiscovery]). It re-sends
 // the bytes the runtime cached, which is the wrong half: the runtime here is
 // brand new and has cached nothing, and more importantly a cached replay
 // would skip the supersede step that retracts the per-entity configs — the
@@ -391,12 +439,16 @@ func (b *Bridge) StopDiscovery() { b.discoveryStopped.Store(true) }
 // the point — a command accepted and then dropped is a button press that
 // did nothing, with no error anywhere to explain it.
 func (b *Bridge) stopCommands() {
-	if b.commands == nil {
+	b.subMu.Lock()
+	router := b.commands
+	b.commands = nil // nothing starts it from here on
+	b.subMu.Unlock()
+	if router == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandDrainTimeout)
 	defer cancel()
-	if err := b.commands.Stop(ctx); err != nil {
+	if err := router.Stop(ctx); err != nil {
 		b.logger.Warn("bridge.command_stop", slog.String("err", err.Error()))
 	}
 }

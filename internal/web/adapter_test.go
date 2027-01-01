@@ -174,12 +174,17 @@ func TestChanges(t *testing.T) {
 	cancel()
 }
 
-func TestHealthDegradesWithMQTT(t *testing.T) {
+func TestHealthNamesWhatIsMissing(t *testing.T) {
 	if h := newAdapter(stubDispatch{}, true).Health(); h.Status != "ok" || h.Tiles[0].Text != "val.connected" {
 		t.Errorf("up: %+v", h)
 	}
-	if h := newAdapter(stubDispatch{}, false).Health(); h.Status != "degraded" || h.Tiles[0].Tone != "err" {
+	if h := newAdapter(stubDispatch{}, false).Health(); h.Status != "ok" || h.Tiles[0].Tone != "err" {
 		t.Errorf("down: %+v", h)
+	}
+	a := newAdapter(stubDispatch{}, true)
+	a.unusable = []bridge.Unusable{{Name: "oven", Err: errors.New("no psk64")}}
+	if tiles := a.Health().Tiles; tiles[len(tiles)-1].Value != "oven" || tiles[len(tiles)-1].Sub != "no psk64" {
+		t.Errorf("an appliance left out is not named: %+v", tiles)
 	}
 }
 
@@ -190,6 +195,7 @@ func TestLabelsTranslated(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newAdapter(stubDispatch{}, true)
+	a.unusable = []bridge.Unusable{{Name: "oven", Err: errors.New("no psk64")}}
 	var keys []string
 	for _, tl := range append(a.Health().Tiles, a.Config()...) {
 		keys = append(keys, tl.Label)

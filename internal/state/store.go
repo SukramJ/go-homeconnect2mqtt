@@ -147,20 +147,18 @@ func (s *Store) summaryLocked(d *deviceState) DeviceSummary {
 	return sum
 }
 
-// Health computes the daemon health (docs/08 §3).
+// Health says which appliances are connected. One that is switched off is an
+// ordinary state and no fault of the daemon.
 func (s *Store) Health() Health {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	h := Health{Status: "ok", Devices: make([]HealthDevice, 0, len(s.devices))}
+	h := Health{Devices: make([]HealthDevice, 0, len(s.devices))}
 	for _, d := range s.devices {
 		sum := s.summaryLocked(d)
 		// An appliance reports changes only, so the age of its last value
 		// says nothing while the connection stands (the session's ping
 		// ends one that is dead).
 		stale := sum.ConnectionState != connected
-		if stale {
-			h.Status = "degraded"
-		}
 		h.Devices = append(h.Devices, HealthDevice{
 			Name: sum.Name, ConnectionState: sum.ConnectionState, AgeSeconds: sum.AgeSeconds, Stale: stale,
 		})

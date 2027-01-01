@@ -16,6 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/atomicfile"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/slug"
 )
 
@@ -39,9 +40,10 @@ type devicesFile struct {
 	Devices []DeviceConfig `yaml:"devices"`
 }
 
-// LoadDevices reads and validates the devices file. It returns the entries
-// along with an error about one of them: a report of the failed start names
-// what identifies the home by them.
+// LoadDevices reads the devices file and refuses one whose entries clash. What
+// is wrong with an entry by itself is for [DeviceConfig.Validate]: the bridge
+// starts without it. The entries are returned along with an error: a report of
+// the failed start names what identifies the home by them.
 func LoadDevices(path string) ([]DeviceConfig, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // operator-supplied path
 	if err != nil {
@@ -54,10 +56,37 @@ func LoadDevices(path string) ([]DeviceConfig, error) {
 	if len(df.Devices) == 0 {
 		return nil, fmt.Errorf("profile: devices file %s has no devices", path)
 	}
+	for i := range df.Devices {
+		d := &df.Devices[i]
+		d.ConnectionType = ConnectionType(strings.ToUpper(string(d.ConnectionType)))
+	}
 	return df.Devices, checkDevices(df.Devices)
 }
 
-// checkDevices validates the entries and upper-cases their connection types.
+// Validate reports what makes the entry unusable whatever the others are.
+func (d *DeviceConfig) Validate() error {
+	if d.Name == "" {
+		return errors.New("profile: device has no name")
+	}
+	if err := validateDeviceName(d.Name); err != nil {
+		return fmt.Errorf("profile: %w", err)
+	}
+	if d.HaID != "" && !ValidHaID(d.HaID) {
+		return fmt.Errorf("profile: device %q has an invalid haid %q", d.Name, d.HaID)
+	}
+	if d.ConnectionType != ConnectionAES && d.ConnectionType != ConnectionTLS {
+		return fmt.Errorf("profile: device %q has invalid connection_type %q", d.Name, d.ConnectionType)
+	}
+	if d.PSK64 == "" {
+		return fmt.Errorf("profile: device %q is missing psk64", d.Name)
+	}
+	if d.ConnectionType == ConnectionAES && d.IV64 == "" {
+		return fmt.Errorf("profile: AES device %q is missing iv64", d.Name)
+	}
+	return nil
+}
+
+// checkDevices refuses two entries that would write to the same place.
 func checkDevices(devices []DeviceConfig) error {
 	seen := map[string]bool{}
 	// The SECOND uniqueness rule, and the one that costs entities when it
@@ -77,12 +106,8 @@ func checkDevices(devices []DeviceConfig) error {
 	byNodeID := map[string]string{}
 	for i := range devices {
 		d := &devices[i]
-		d.ConnectionType = ConnectionType(strings.ToUpper(string(d.ConnectionType)))
-		if d.Name == "" {
-			return fmt.Errorf("profile: device #%d has no name", i)
-		}
-		if err := validateDeviceName(d.Name); err != nil {
-			return fmt.Errorf("profile: device #%d: %w", i, err)
+		if validateDeviceName(d.Name) != nil {
+			continue // unusable by itself, see Validate
 		}
 		if seen[d.Name] {
 			return fmt.Errorf("profile: duplicate device name %q", d.Name)
@@ -98,29 +123,19 @@ func checkDevices(devices []DeviceConfig) error {
 			)
 		}
 		byNodeID[node] = d.Name
-		if d.HaID != "" && !ValidHaID(d.HaID) {
-			return fmt.Errorf("profile: device %q has an invalid haid %q", d.Name, d.HaID)
-		}
-		if d.ConnectionType != ConnectionAES && d.ConnectionType != ConnectionTLS {
-			return fmt.Errorf("profile: device %q has invalid connection_type %q", d.Name, d.ConnectionType)
-		}
-		if d.PSK64 == "" {
-			return fmt.Errorf("profile: device %q is missing psk64", d.Name)
-		}
-		if d.ConnectionType == ConnectionAES && d.IV64 == "" {
-			return fmt.Errorf("profile: AES device %q is missing iv64", d.Name)
-		}
 	}
 	return nil
 }
 
-// SaveDescriptionJSON writes a parsed description to a cache file.
+// SaveDescriptionJSON writes a parsed description to a cache file. The former
+// file stays whole until the new one is complete.
 func SaveDescriptionJSON(path string, d *Description) error {
 	b, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
 		return fmt.Errorf("profile: marshal description: %w", err)
 	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
+	atomicfile.RemoveLeftovers(path)
+	if err := atomicfile.Write(path, b); err != nil {
 		return fmt.Errorf("profile: write description %s: %w", path, err)
 	}
 	return nil
@@ -173,8 +188,8 @@ const (
 //
 // There is deliberately no fallback to the device name: a name-derived
 // segment would move every topic again the day the haId is filled in. A
-// device with no usable source is refused at start, with what to do about
-// it — see [ErrNoHaID].
+// device with no usable source is left out, or ends the start when it is the
+// only one, with what to do about it — see [ErrNoHaID].
 func ResolveHaID(dc DeviceConfig, desc *Description) (string, HaIDSource, error) {
 	switch {
 	case dc.HaID != "":

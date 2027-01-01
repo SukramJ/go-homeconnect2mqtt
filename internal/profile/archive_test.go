@@ -263,7 +263,10 @@ func TestLoadDevicesValidation(t *testing.T) {
 	for label, content := range cases {
 		path := filepath.Join(dir, "d.yaml")
 		_ = os.WriteFile(path, []byte(content), 0o600)
-		if _, err := LoadDevices(path); err == nil {
+		devices, err := LoadDevices(path)
+		if clash := label == "duplicate" || label == "empty"; clash != (err != nil) {
+			t.Errorf("%s: LoadDevices = %v", label, err)
+		} else if !clash && devices[0].Validate() == nil {
 			t.Errorf("%s: expected validation error", label)
 		}
 	}
@@ -392,8 +395,8 @@ func TestValidateDeviceName(t *testing.T) {
 	}
 }
 
-// TestLoadDevicesRejectsAWildcardName proves the check is reached from the
-// loader, not only unit-testable in isolation.
+// TestLoadDevicesRejectsAWildcardName proves the check is reached for an entry
+// as the loader returns it, not only unit-testable in isolation.
 func TestLoadDevicesRejectsAWildcardName(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "devices.yaml")
@@ -401,7 +404,11 @@ func TestLoadDevicesRejectsAWildcardName(t *testing.T) {
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadDevices(path); err == nil {
-		t.Fatal("LoadDevices accepted a device name containing the MQTT wildcard \"+\"")
+	devices, err := LoadDevices(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if devices[0].Validate() == nil {
+		t.Fatal("Validate accepted a device name containing the MQTT wildcard \"+\"")
 	}
 }

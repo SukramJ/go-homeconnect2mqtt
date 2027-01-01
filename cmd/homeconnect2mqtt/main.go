@@ -65,7 +65,9 @@ func run(args []string, stderr io.Writer) int {
 		return 0
 	}
 
-	if err := serve(*configPath, *devicesPath, *mappingPath, stderr); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := serve(ctx, *configPath, *devicesPath, *mappingPath, stderr); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return 0 // graceful shutdown
 		}
@@ -110,7 +112,22 @@ func startMQTT(ctx context.Context, lc mqttStarter, backoff, maxBackoff time.Dur
 	}
 }
 
-func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err error) {
+// stopLimit is what the whole end of the daemon may take, counted from the
+// signal: docker kills after ten seconds. The command router and the web server
+// use up to five of them; stopRest is what is left for the rest in any case.
+const (
+	stopLimit = 9 * time.Second
+	stopRest  = 3 * time.Second
+)
+
+// serve wires the daemon and runs it until ctx ends, the maintenance restart
+// ends it or a component fails.
+//
+// The appliances and the web page start first and the broker connects beside
+// them, so a missing broker is something the page can say.
+func serve(ctx context.Context, configPath, devicesPath, mappingPath string, stderr io.Writer) (err error) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	// A LevelVar rather than a level, because the level is no longer fixed
 	// for the life of the process: `<name>/maintenance/set/loglevel`
 	// (mqtt-smarthome 2.0 §7) moves it at runtime. It governs the console
@@ -156,21 +173,10 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	}
 	reports, err := diagreport.Open(reportOpts)
 	if err != nil {
-		// A report directory that cannot be created is no reason not to
-		// run: the reports then stay in memory.
-		logger.Warn("diagreport.open", slog.String("err", err.Error()),
-			slog.String("note", "diagnostic reports are kept in memory only"))
-		reportOpts.Dir = ""
-		if reports, err = diagreport.Open(reportOpts); err != nil {
-			return err
-		}
+		return err // Open returns no error; this is for a go-bridgeui that would
 	}
 	startup := reports.Begin(diagreport.KindStartup, diagreport.Begin{Trigger: "start", Global: true})
-	defer func() {
-		if startup != nil {
-			startup.Finish(err)
-		}
-	}()
+	defer func() { startup.Finish(err) }()
 	diag.IdentifyHost(startup)
 
 	step := startup.Step(diag.StepConfig)
@@ -200,7 +206,7 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	}
 
 	step = startup.Step(diag.StepDevices)
-	specs, err := loadDeviceSpecs(devicesPath, func(dc *profile.DeviceConfig) {
+	specs, unusable, err := loadDeviceSpecs(devicesPath, func(dc *profile.DeviceConfig) {
 		redactor.AddSecret(dc.PSK64, dc.IV64)
 		diag.IdentifyDevice(startup, dc)
 	}, logger)
@@ -215,9 +221,6 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	}
 	connTypes.Store(&types)
 	startup.Env("devices", strconv.Itoa(len(specs)))
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	// The daemon's own `connected` topic and the whole Home Assistant
 	// publish plane.
@@ -306,13 +309,19 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	instance := publisher.NewInstance(haLink,
 		instanceConfig(cfg, inst, len(specs), &level, stop, reportCommand(ctx, deviceReports), logger))
 
-	br, err := bridge.New(bridge.Deps{
+	br, err := bridge.New(bridge.Deps{ //nolint:contextcheck // a publish of a state has its own time limit
 		Config: cfg, MQTT: session, Logger: logger,
 		Devices: specs, HASS: disc, State: store, Plane: plane,
-		Instance: instance, Reports: reports,
+		Instance: instance, Reports: reports, MQTTConnected: client.IsConnected,
 	})
 	if err != nil {
 		return err
+	}
+	unusable = append(unusable, br.Unusable()...)
+	for _, u := range unusable {
+		logger.Error("homeconnect2mqtt.appliance_unusable", slog.String("device", u.Name), slog.String("err", u.Err.Error()),
+			slog.String("consequence", "the bridge runs without this appliance; repair its entry and restart the bridge"))
+		startup.Finding(diagreport.Finding{Check: diag.CheckAppliance, Result: diagreport.FindingFail, Detail: u.Err.Error()})
 	}
 	deviceReports.Onboarding = br.Onboarding()
 
@@ -324,49 +333,72 @@ func serve(configPath, devicesPath, mappingPath string, stderr io.Writer) (err e
 	// runtime and opens the state plane's dedup gate, both of which
 	// describe a broker connection rather than this process.
 	lc.OnConnect(br.PublishOnline)
-	step = startup.Step(diag.StepMQTT)
+	g, gctx := errgroup.WithContext(ctx)
+	var ended atomic.Int64 // when gctx was done
+	context.AfterFunc(gctx, func() { ended.Store(time.Now().UnixNano()) })
+	if cfg.WebEnable {
+		webSrv := web.New(web.Config{
+			Bind: cfg.WebBind, User: cfg.WebUser, Password: cfg.WebPassword, App: cfg,
+			AllowedHosts: cfg.WebAllowedHosts, TrustedProxies: cfg.TrustedProxies(), AllowedPeers: cfg.AllowedPeers(),
+			Reports: reports, Onboarding: br.Onboarding(), Unusable: unusable,
+		},
+			store, br,
+			web.VersionInfo{Version: version.Version, Commit: version.Commit, BuildDate: version.BuildDate},
+			client.IsConnected, logger)
+		g.Go(func() error { return webSrv.Run(gctx) })
+	}
+	g.Go(func() error { return br.Run(gctx) })
 	// The first failure ends the start report, the retries go on: a broker
 	// that never answers leaves a report that says why.
-	err = startMQTT(ctx, lc, time.Second, 30*time.Second, logger, func(err error) {
+	step = startup.Step(diag.StepMQTT)
+	g.Go(func() error {
+		err := startMQTT(gctx, lc, time.Second, 30*time.Second, logger, func(err error) {
+			step.End(err)
+			startup.Finish(err)
+		})
 		step.End(err)
-		startup.Finish(err)
+		if err != nil {
+			return fmt.Errorf("mqtt: %w", err)
+		}
+		startup.Finish(nil)
+		if instance.Maintenance() {
+			go func() {
+				_ = heads.Run(gctx, func(ctx context.Context, body []byte) error {
+					return instance.PublishMaintenance(ctx, body, "report")
+				})
+			}()
+		}
+		return nil
 	})
-	step.End(err)
-	if err != nil {
-		return fmt.Errorf("mqtt: %w", err)
+	err = g.Wait()
+
+	left := stopLimit
+	if at := ended.Load(); at != 0 {
+		left = max(stopLimit-time.Since(time.Unix(0, at)), stopRest)
 	}
-	startup.Finish(nil)
-	startup = nil
-	if instance.Maintenance() {
-		go func() {
-			_ = heads.Run(ctx, func(ctx context.Context, body []byte) error {
-				return instance.PublishMaintenance(ctx, body, "report")
-			})
-		}()
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), left)
+	defer cancel()
+	if client.IsConnected() {
+		// Past an open breaker, which would keep back just this message.
+		breaker.Reset()
 		shutdownHAPlane(stopCtx, br, plane, logger)
-		_ = lc.Stop(stopCtx)
-	}()
-
-	if !cfg.WebEnable {
-		return br.Run(ctx)
 	}
+	_ = lc.Stop(stopCtx)
+	waitFor(stopCtx, deviceReports.Wait)
+	return err
+}
 
-	webSrv := web.New(web.Config{
-		Bind: cfg.WebBind, User: cfg.WebUser, Password: cfg.WebPassword, App: cfg,
-		AllowedHosts: cfg.WebAllowedHosts, TrustedProxies: cfg.TrustedProxies(), AllowedPeers: cfg.AllowedPeers(),
-		Reports: reports, Onboarding: br.Onboarding(),
-	},
-		store, br,
-		web.VersionInfo{Version: version.Version, Commit: version.Commit, BuildDate: version.BuildDate},
-		client.IsConnected, logger)
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error { return br.Run(gctx) })
-	g.Go(func() error { return webSrv.Run(gctx) })
-	return g.Wait()
+// waitFor runs wait, but no longer than ctx lasts.
+func waitFor(ctx context.Context, wait func()) {
+	done := make(chan struct{})
+	go func() {
+		wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 // haTransport is the transport the Home Assistant plane publishes and
@@ -411,9 +443,6 @@ func haTransport(statusTopic string, breaker mqtt.Publisher, client mqtt.Client)
 		hagomqtt.Split(breaker, client),
 		hagomqtt.Transport(client))
 }
-
-// shutdownTimeout bounds the final offline marker and the DISCONNECT.
-const shutdownTimeout = 5 * time.Second
 
 // discoveryStopper is the one thing [shutdownHAPlane] needs from the
 // bridge. An interface rather than *bridge.Bridge so the ordering below can
@@ -722,28 +751,49 @@ func loadConfig(configPath string) (*config.Config, error) {
 	return cfg, nil
 }
 
-// loadDeviceSpecs reads the appliances. note gets every entry before anything
-// else is done with it, those of a refused file included.
-func loadDeviceSpecs(devicesPath string, note func(*profile.DeviceConfig), logger *slog.Logger) ([]bridge.DeviceSpec, error) {
+// loadDeviceSpecs reads the appliances, and those that cannot be used with the
+// reason. It fails for a file nobody can read, for entries that clash and when no
+// entry can be used. note gets every entry before anything else is done with it,
+// those of a refused file included.
+func loadDeviceSpecs(devicesPath string, note func(*profile.DeviceConfig), logger *slog.Logger) ([]bridge.DeviceSpec, []bridge.Unusable, error) {
 	devices, err := profile.LoadDevices(devicesPath)
 	for i := range devices {
 		note(&devices[i])
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	specs := make([]bridge.DeviceSpec, 0, len(devices))
-	for _, dc := range devices {
-		if dc.Description == "" {
-			return nil, fmt.Errorf("device %q has no description path", dc.Name)
-		}
-		desc, err := profile.LoadDescriptionJSON(dc.Description, logger)
+	var unusable []bridge.Unusable
+	var errs []error
+	for i := range devices {
+		desc, err := loadDescription(&devices[i], logger)
 		if err != nil {
-			return nil, fmt.Errorf("device %q: %w", dc.Name, err)
+			unusable = append(unusable, bridge.Unusable{Name: devices[i].Name, Err: err})
+			errs = append(errs, err)
+			continue
 		}
-		specs = append(specs, bridge.DeviceSpec{Config: dc, Description: desc})
+		specs = append(specs, bridge.DeviceSpec{Config: devices[i], Description: desc})
 	}
-	return specs, nil
+	if len(specs) == 0 {
+		return nil, nil, errors.Join(errs...)
+	}
+	return specs, unusable, nil
+}
+
+// loadDescription checks an entry and reads its appliance's description.
+func loadDescription(dc *profile.DeviceConfig, logger *slog.Logger) (*profile.Description, error) {
+	if err := dc.Validate(); err != nil {
+		return nil, err
+	}
+	if dc.Description == "" {
+		return nil, fmt.Errorf("device %q has no description path", dc.Name)
+	}
+	desc, err := profile.LoadDescriptionJSON(dc.Description, logger)
+	if err != nil {
+		return nil, fmt.Errorf("device %q: %w", dc.Name, err)
+	}
+	return desc, nil
 }
 
 // resetBreakerOnConnect closes the publish circuit breaker on every

@@ -42,10 +42,10 @@
   "health.mqtt": "MQTT-Broker",
   "health.stale": "Veraltete Geräte",
   "health.topic": "Topic",
+  "health.unusable": "Gerät ausgelassen",
   "nav.programs": "Programme",
   "nav.state": "Zustand",
   "section.devices": "Geräte",
   "section.programs": "Programme & Optionen",
-  "section.state": "Gerätezustand",
-  "status.degraded": "Eingeschränkt"
+  "section.state": "Gerätezustand"
 }

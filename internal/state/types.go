@@ -71,7 +71,6 @@ type HealthDevice struct {
 
 // Health is the daemon health report.
 type Health struct {
-	Status  string         `json:"status"`
 	Devices []HealthDevice `json:"devices"`
 }
 

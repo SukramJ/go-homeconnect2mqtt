@@ -138,11 +138,12 @@ has no state to show.
 
 ### `GET /api/health`
 go-bridgeui's health: `status`, `version`, `started_at`, `uptime_seconds`, `tiles`
-(MQTT, topic, Home Assistant, appliances, stale appliances) and `problems`
-(failed writes from the web UI). **HTTP 200** when `status == "ok"`, otherwise
-**503** (degraded) — so the endpoint works directly as a readiness probe.
-`status` = `ok` when MQTT is connected **and** no device is `stale`; otherwise
-`degraded`. `stale` = the appliance is not connected. The age of its last value does not
+(MQTT, topic, Home Assistant, appliances, stale appliances, and one for each
+appliance whose entry cannot be used) and `problems` (failed writes from the web
+UI). It answers **HTTP 200** with `status` = `ok` for as long as the bridge runs,
+also without the broker and with appliances switched off: a health check restarts
+the bridge, and that brings back neither. What is missing is in the tiles (`tone`
+`err` or `warn`). `stale` = the appliance is not connected. The age of its last value does not
 count: an appliance reports changes, and one that is idle has none (`age_seconds` tells it).
 
 ### `GET /api/devices`

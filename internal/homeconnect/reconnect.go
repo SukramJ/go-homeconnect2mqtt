@@ -25,6 +25,10 @@ const (
 	StateOffline      ConnectionState = "offline"
 )
 
+// stableConnection is how long a connection must stand before its drop starts
+// the pauses between the attempts anew.
+const stableConnection = time.Minute
+
 // Connectable is the lifecycle contract the reconnect manager drives;
 // *Appliance satisfies it.
 type Connectable interface {
@@ -39,7 +43,7 @@ type ReconnectConfig struct {
 	MaxBackoff     time.Duration
 	Jitter         time.Duration
 	ConnectTimeout time.Duration // bounds a whole attempt, see ConnectLimit; 0 is no limit
-	LogThrottle    time.Duration // min interval between repeated offline logs
+	LogThrottle    time.Duration // min interval between repeated offline warnings
 	Logger         *slog.Logger
 	OnState        func(ConnectionState)
 	// Attempt, when set, wraps every connect attempt: it gets the
@@ -80,7 +84,7 @@ func NewManager(conn Connectable, cfg ReconnectConfig) *Manager {
 		cfg.MaxBackoff = 30 * time.Second
 	}
 	if cfg.LogThrottle <= 0 {
-		cfg.LogThrottle = 30 * time.Second
+		cfg.LogThrottle = time.Hour
 	}
 	if cfg.randInt == nil {
 		cfg.randInt = rand.Int63n //nolint:gosec // jitter only, not security-sensitive
@@ -121,7 +125,7 @@ func (m *Manager) Run(ctx context.Context) error {
 			// and idempotent on every transport.
 			_ = m.conn.Close()
 			m.setState(StateOffline)
-			m.logOffline(err)
+			m.logOffline(ctx, err)
 			if !m.wait(ctx, m.jittered(backoff)) {
 				m.setState(StateClosed)
 				return ctx.Err()
@@ -132,7 +136,7 @@ func (m *Manager) Run(ctx context.Context) error {
 
 		m.setState(StateConnected)
 		m.resetOfflineLog()
-		backoff = m.cfg.InitialBackoff
+		up := time.Now()
 
 		select {
 		case <-ctx.Done():
@@ -143,10 +147,14 @@ func (m *Manager) Run(ctx context.Context) error {
 		case <-m.conn.Disconnected():
 			m.setState(StateReconnecting)
 			_ = m.conn.Close()
+			if time.Since(up) >= stableConnection {
+				backoff = m.cfg.InitialBackoff
+			}
 			if !m.wait(ctx, m.jittered(backoff)) {
 				m.setState(StateClosed)
 				return ctx.Err()
 			}
+			backoff = m.nextBackoff(backoff)
 		}
 	}
 }
@@ -201,17 +209,22 @@ func (m *Manager) jittered(d time.Duration) time.Duration {
 	return d + delta
 }
 
-// logOffline rate-limits the recurring offline log so a permanently-off
-// appliance does not spam (docs/05-resilience.md FK-1).
-func (m *Manager) logOffline(err error) {
+// logOffline rate-limits the recurring offline warning so a permanently-off
+// appliance does not spam (docs/05-resilience.md FK-1); the attempts between
+// are logged at debug.
+func (m *Manager) logOffline(ctx context.Context, err error) {
 	m.logMu.Lock()
 	defer m.logMu.Unlock()
 	m.offlineRuns++
+	level := slog.LevelWarn
 	if time.Since(m.lastOffline) < m.cfg.LogThrottle && !m.lastOffline.IsZero() {
+		level = slog.LevelDebug
+	}
+	m.cfg.Logger.Log(ctx, level, "homeconnect.offline",
+		slog.String("err", err.Error()), slog.Int("attempts", m.offlineRuns))
+	if level == slog.LevelDebug {
 		return
 	}
-	m.cfg.Logger.Warn("homeconnect.offline",
-		slog.String("err", err.Error()), slog.Int("attempts", m.offlineRuns))
 	m.lastOffline = time.Now()
 }
 

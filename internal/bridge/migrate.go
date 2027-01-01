@@ -5,6 +5,7 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sort"
 	"strings"
@@ -66,9 +67,26 @@ var legacySweepWindow = newTunable(3 * time.Second)
 // The last filter is mqtt-smarthome 2.0 §3.2's steady-state rule, served by
 // the same read-back: an item under a configured appliance's status tree
 // that its current feature set does not contain (a description re-parsed
-// with fewer features) is cleared. An appliance that is no longer
-// configured is not touched — its haId is not this instance's to judge.
+// with fewer features) is cleared. Of an appliance that is no longer
+// configured only `online` is corrected, see [Bridge.retireRemoved].
 func (b *Bridge) sweepLegacy(ctx context.Context) int {
+	n, err := b.sweep(ctx)
+	if err != nil && ctx.Err() == nil {
+		b.logger.Log(ctx, b.publishLevel(), "bridge.migration_sweep", slog.String("err", err.Error()))
+	}
+	return n
+}
+
+// sweepOnce is [Bridge.sweepLegacy] for a caller that repeats a failed one.
+func (b *Bridge) sweepOnce(ctx context.Context) error {
+	_, err := b.sweep(ctx)
+	return err
+}
+
+// sweep clears what the window finds and returns how many topics went out. An
+// error does not undo that: whatever the window did collect is still exactly
+// what it is.
+func (b *Bridge) sweep(ctx context.Context) (int, error) {
 	plan := b.legacySweepPlan()
 	var (
 		mu    sync.Mutex
@@ -84,11 +102,6 @@ func (b *Bridge) sweepLegacy(ctx context.Context) int {
 		}
 		return false
 	})
-	if err != nil && ctx.Err() == nil {
-		// Logged, never fatal: whatever the window DID collect is still
-		// exactly what it is, and the next start runs the sweep again.
-		b.logger.Warn("bridge.migration_sweep", slog.String("err", err.Error()))
-	}
 	mu.Lock()
 	topics := make([]string, 0, len(stale))
 	for t := range stale {
@@ -96,21 +109,28 @@ func (b *Bridge) sweepLegacy(ctx context.Context) int {
 	}
 	mu.Unlock()
 	if len(topics) == 0 {
-		return 0
+		return 0, err
 	}
 	sort.Strings(topics)
 	// On a context of its own, bounded: the clears are the sweep's whole
 	// point, and a shutdown that cancelled Run halfway through would
-	// otherwise leave the rest for the next start for no reason.
+	// otherwise leave the rest for the next start for no reason. A broker that
+	// does not take them must not hold up the stop.
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bundlePublishTimeout)
 	defer cancel()
-	if err := b.plane.Evict(cctx, topics...); err != nil {
-		b.logger.Warn("bridge.migration_sweep_clear", slog.String("err", err.Error()))
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(clearsAfterStop, cancel) })()
+	cleared := 0
+	for _, t := range topics {
+		if cerr := b.plane.Evict(cctx, t); cerr != nil {
+			err = errors.Join(err, cerr)
+			continue
+		}
+		cleared++
 	}
 	b.logger.Info("bridge.migration_sweep",
-		slog.Int("cleared", len(topics)),
+		slog.Int("cleared", cleared), slog.Int("found", len(topics)),
 		slog.String("note", "retained topics of the pre-0.15.0 layout and status items no appliance has any more"))
-	return len(topics)
+	return cleared, err
 }
 
 // sweepPlan is what one sweep subscribes to and what it may clear.
