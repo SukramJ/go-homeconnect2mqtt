@@ -1018,9 +1018,9 @@ type retainedConfig struct {
 }
 
 func (c retainedConfig) topics() []string {
-	out := []string{c.StateTopic, c.CommandTopic, c.AvailabilityTopic}
+	out := make([]string, 0, len(c.Availability))
 	for _, a := range c.Availability {
 		out = append(out, a.Topic)
 	}
-	return out
+	return append(out, c.StateTopic, c.CommandTopic, c.AvailabilityTopic)
 }
