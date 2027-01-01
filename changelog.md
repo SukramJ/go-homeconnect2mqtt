@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format loosely
 follows Keep a Changelog; versions track `internal/version/version.go`.
 
-## [Unreleased]
+## [0.28.0] - 2027-01-01
 
 ### Changed
 
