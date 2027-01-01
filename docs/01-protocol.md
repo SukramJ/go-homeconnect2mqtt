@@ -227,8 +227,9 @@ After the exchange the session asks for `/ro/allDescriptionChanges` and
 `/ro/allMandatoryValues`; the answers have the form of an update (§7) and are
 applied in the order of arrival, like one. Some
 appliances answer one of them with 500 (reports: `05-resilience.md` FK-2). A
-code from 500 up leaves the connection open, and the values then arrive only
-as they change.
+code from 500 up leaves the connection open, and the request is made again
+after 5 seconds, then with a growing pause of at most 5 minutes, up to ten times.
+Until one is answered the values arrive only as they change.
 
 ### 6.4 What a request gets by itself
 
@@ -239,7 +240,8 @@ name; the `sID`; the next `msgID`.
 ### 6.5 Answers
 
 A request waits `SEND_TIMEOUT` seconds (20 by default) for the `RESPONSE` with
-its `msgID`. Everything that answers no open request goes to the handler for
+its `msgID`. After two requests in a row without an answer the connection is replaced,
+although the appliance still answers the pings (§1). Everything that answers no open request goes to the handler for
 updates.
 
 ---
@@ -350,9 +352,10 @@ address that accepts a connection and then stays silent is `offline` after one
 minute, and is tried again like any other.
 
 The wait after a failed attempt starts at `RECONNECT_INITIAL` and doubles up to
-`RECONNECT_MAX`, with a random part of up to `RECONNECT_JITTER` in both
-directions. An appliance that is switched off is a normal state: attempts go
-on, and their log line appears at most every 30 seconds.
+`RECONNECT_MAX`, each with a random part of up to `RECONNECT_JITTER` in both
+directions. It starts again at the first value only after a connection that
+stood for a minute. An appliance that is switched off is a normal state: attempts go
+on, and their log line appears at most once an hour.
 
 Nothing survives from one connection to the next: the socket, both chains of
 §3, the `sID`, the `msgID`, the versions of the services and the open requests

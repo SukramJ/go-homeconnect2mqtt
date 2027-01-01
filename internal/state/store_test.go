@@ -48,7 +48,7 @@ func TestAgeAndHealthStale(t *testing.T) {
 		// Advance 5s: fresh.
 		time.Sleep(5 * time.Second)
 		h := s.Health()
-		if h.Status != "ok" || h.Devices[0].Stale {
+		if h.Devices[0].Stale {
 			t.Errorf("should be fresh: %+v", h)
 		}
 		if h.Devices[0].AgeSeconds != 5 {
@@ -59,7 +59,7 @@ func TestAgeAndHealthStale(t *testing.T) {
 		// connection stands, its values are the current ones.
 		time.Sleep(10 * time.Hour)
 		h = s.Health()
-		if h.Status != "ok" || h.Devices[0].Stale {
+		if h.Devices[0].Stale {
 			t.Errorf("a quiet but connected appliance is reported stale: %+v", h)
 		}
 		if h.Devices[0].AgeSeconds != 10*3600+5 {
@@ -68,24 +68,21 @@ func TestAgeAndHealthStale(t *testing.T) {
 
 		s.SetConnectionState("dw", "reconnecting", false)
 		h = s.Health()
-		if h.Status != "degraded" || !h.Devices[0].Stale {
+		if !h.Devices[0].Stale {
 			t.Errorf("an appliance without a connection must be stale: %+v", h)
 		}
 	})
 }
 
-// TestHealthFollowsTheConnection: every state but connected degrades, and an
-// appliance that is connected without having sent a value does not.
+// TestHealthFollowsTheConnection: every state but connected is stale, and an
+// appliance that is connected without having sent a value is not.
 func TestHealthFollowsTheConnection(t *testing.T) {
-	for state, want := range map[string]string{
-		"connected": "ok", "connecting": "degraded", "reconnecting": "degraded",
-		"closing": "degraded", "closed": "degraded", "offline": "degraded",
-	} {
+	for _, state := range []string{"connected", "connecting", "reconnecting", "closing", "closed", "offline"} {
 		s := New()
 		s.RegisterDevice("dw", "", "B", "T", "", nil)
 		s.SetConnectionState("dw", state, state == "connected")
-		if h := s.Health(); h.Status != want || h.Devices[0].Stale != (want != "ok") {
-			t.Errorf("%s: %+v, want %s", state, h, want)
+		if h := s.Health(); h.Devices[0].Stale != (state != "connected") {
+			t.Errorf("%s: %+v", state, h)
 		}
 	}
 }
@@ -95,8 +92,8 @@ func TestHealthOfflineIsStale(t *testing.T) {
 	s.RegisterDevice("dw", "", "B", "T", "", nil)
 	s.SetConnectionState("dw", "offline", false)
 	h := s.Health()
-	if h.Status != "degraded" || !h.Devices[0].Stale {
-		t.Errorf("offline device should be stale/degraded: %+v", h)
+	if !h.Devices[0].Stale {
+		t.Errorf("offline device should be stale: %+v", h)
 	}
 }
 

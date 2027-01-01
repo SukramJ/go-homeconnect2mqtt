@@ -284,7 +284,9 @@ func TestAPassThatStraddlesAReconnectDoesNotWriteTheNewConnectionsMemo(t *testin
 		node: {"still_here": {Platform: "sensor", UniqueID: "homeconnect_still_here"}},
 	}
 	got := b.prior.forConnection(t.Context(), fresh, node,
-		func(_ context.Context) map[string]map[string]discovery.Component { return current })
+		func(context.Context, bool) (map[string]map[string]discovery.Component, map[string][]string, error) {
+			return current, nil, nil
+		})
 	if len(got) != 1 {
 		t.Fatalf("the new connection read %d components, want 1", len(got))
 	}
@@ -296,9 +298,9 @@ func TestAPassThatStraddlesAReconnectDoesNotWriteTheNewConnectionsMemo(t *testin
 	})
 
 	got = b.prior.forConnection(t.Context(), fresh, node,
-		func(_ context.Context) map[string]map[string]discovery.Component {
+		func(context.Context, bool) (map[string]map[string]discovery.Component, map[string][]string, error) {
 			t.Error("the memo was re-read; the dead connection's write invalidated it")
-			return nil
+			return nil, nil, nil
 		})
 	if _, present := got["from_the_dead_connection"]; present {
 		t.Error("a pass from the dead connection wrote into the new connection's memo — " +

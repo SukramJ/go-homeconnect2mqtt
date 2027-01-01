@@ -28,6 +28,7 @@ type adapter struct {
 	version  string
 	mqttUp   func() bool
 	cfg      *config.Config
+	unusable []bridge.Unusable
 
 	notifier bridgeui.Notifier
 	problems bridgeui.ProblemLog
@@ -107,10 +108,6 @@ func subtitle(sum *state.DeviceSummary) string {
 func (a *adapter) Health() bridgeui.Health {
 	h := a.store.Health()
 	mqttUp := a.mqttUp()
-	status := h.Status
-	if !mqttUp {
-		status = "degraded"
-	}
 	stale := 0
 	for _, d := range h.Devices {
 		if d.Stale {
@@ -129,18 +126,24 @@ func (a *adapter) Health() bridgeui.Health {
 	if a.cfg.HASSEnable {
 		hass.Text, hass.Tone = "val.active", "ok"
 	}
+	tiles := append(make([]bridgeui.Tile, 0, 5+len(a.unusable)),
+		mqtt,
+		bridgeui.Tile{Label: "health.topic", Value: firstNonEmpty(a.cfg.MQTTTopic, "—")},
+		hass,
+		bridgeui.Tile{Label: "health.devices", Value: len(h.Devices)},
+		staleTile,
+	)
+	for _, u := range a.unusable {
+		tiles = append(tiles, bridgeui.Tile{Label: "health.unusable", Value: u.Name, Tone: "err", Sub: u.Err.Error()})
+	}
 	return bridgeui.Health{
-		Status:    status,
+		// Always ok: what reads it restarts the bridge, and that brings back
+		// neither a broker nor an appliance. The tiles say what is missing.
+		Status:    "ok",
 		Version:   a.version,
 		StartedAt: a.store.StartedAt(),
-		Tiles: []bridgeui.Tile{
-			mqtt,
-			{Label: "health.topic", Value: firstNonEmpty(a.cfg.MQTTTopic, "—")},
-			hass,
-			{Label: "health.devices", Value: len(h.Devices)},
-			staleTile,
-		},
-		Problems: a.problems.List(),
+		Tiles:     tiles,
+		Problems:  a.problems.List(),
 	}
 }
 

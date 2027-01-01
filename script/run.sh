@@ -16,12 +16,24 @@ bashio::log.info "Starting go-homeconnect2mqtt add-on..."
 if bashio::config.has_value 'mqtt_server'; then
   server="$(bashio::config 'mqtt_server')"
   case "$server" in
-    *://*) export HC2M_MQTT_SERVER="$server" ;;
-    *)     export HC2M_MQTT_SERVER="tcp://${server}:$(bashio::config 'mqtt_port')" ;;
+    *://*) HC2M_MQTT_SERVER="$server" ;;
+    *)     HC2M_MQTT_SERVER="tcp://${server}:$(bashio::config 'mqtt_port')" ;;
   esac
-  export HC2M_MQTT_LOGIN="$(bashio::config 'mqtt_login')"
-  export HC2M_MQTT_PASSWORD="$(bashio::config 'mqtt_password')"
-elif bashio::services.available 'mqtt'; then
+  export HC2M_MQTT_SERVER
+  HC2M_MQTT_LOGIN="$(bashio::config 'mqtt_login')"
+  export HC2M_MQTT_LOGIN
+  HC2M_MQTT_PASSWORD="$(bashio::config 'mqtt_password')"
+  export HC2M_MQTT_PASSWORD
+else
+  # After a power cut this add-on can start before the broker's.
+  waited=0
+  until bashio::services.available 'mqtt'; do
+    if [ $((waited % 60)) -eq 0 ]; then
+      bashio::log.warning "mqtt_server is empty and Home Assistant offers no MQTT service yet; waiting for it. For a broker of your own set mqtt_server."
+    fi
+    waited=$((waited + 5))
+    sleep 5
+  done
   bashio::log.info "mqtt_server empty; using the Home Assistant MQTT service."
   host="$(bashio::services 'mqtt' 'host')"
   port="$(bashio::services 'mqtt' 'port')"
@@ -33,13 +45,13 @@ elif bashio::services.available 'mqtt'; then
     scheme="ssl"
   fi
   export HC2M_MQTT_SERVER="${scheme}://${host}:${port}"
-  export HC2M_MQTT_LOGIN="$(bashio::services 'mqtt' 'username')"
-  export HC2M_MQTT_PASSWORD="$(bashio::services 'mqtt' 'password')"
-else
-  bashio::log.warning "mqtt_server empty and no MQTT service offered; falling back to core-mosquitto:1883."
-  export HC2M_MQTT_SERVER="tcp://core-mosquitto:1883"
+  HC2M_MQTT_LOGIN="$(bashio::services 'mqtt' 'username')"
+  export HC2M_MQTT_LOGIN
+  HC2M_MQTT_PASSWORD="$(bashio::services 'mqtt' 'password')"
+  export HC2M_MQTT_PASSWORD
 fi
-export HC2M_MQTT_TOPIC="$(bashio::config 'mqtt_topic')"
+HC2M_MQTT_TOPIC="$(bashio::config 'mqtt_topic')"
+export HC2M_MQTT_TOPIC
 
 # --- MQTT TLS refinements. TLS itself is selected by the ssl:// (tls://,
 # mqtts://) scheme above, whether from mqtt_server or from the MQTT service's
@@ -47,7 +59,8 @@ export HC2M_MQTT_TOPIC="$(bashio::config 'mqtt_topic')"
 # the daemon) on a tcp:// server. bashio yields "null" for an unset optional
 # option, so the CA is exported only when it holds a value. ---
 if bashio::config.has_value 'mqtt_tls_ca'; then
-  export HC2M_MQTT_TLS_CA="$(bashio::config 'mqtt_tls_ca')"
+  HC2M_MQTT_TLS_CA="$(bashio::config 'mqtt_tls_ca')"
+  export HC2M_MQTT_TLS_CA
 fi
 if bashio::config.true 'mqtt_tls_insecure'; then
   export HC2M_MQTT_TLS_INSECURE=true
@@ -56,8 +69,10 @@ else
 fi
 
 # --- mqtt-smarthome maintenance topics (<mqtt_topic>/maintenance/...) ---
-export HC2M_MQTT_MAINTENANCE="$(bashio::config 'maintenance')"
-export HC2M_MQTT_STATS_INTERVAL="$(bashio::config 'stats_interval')"
+HC2M_MQTT_MAINTENANCE="$(bashio::config 'maintenance')"
+export HC2M_MQTT_MAINTENANCE
+HC2M_MQTT_STATS_INTERVAL="$(bashio::config 'stats_interval')"
+export HC2M_MQTT_STATS_INTERVAL
 # maintenance/set/restart is a graceful exit 0, which is a restart only where
 # something starts the process again. The Supervisor does not restart an
 # add-on that exits cleanly, so the restart is refused here (and logged) rather
@@ -70,19 +85,26 @@ export HC2M_SUPERVISED=0
 export HC2M_DATA_DIR=/data
 
 # --- Home Assistant discovery + misc ---
-export HC2M_HASS_ENABLE="$(bashio::config 'hass_enable')"
-export HC2M_HASS_DISCOVERY="$(bashio::config 'hass_discovery')"
-export HC2M_HASS_DISCOVERY_REFRESH="$(bashio::config 'hass_discovery_refresh')"
+HC2M_HASS_ENABLE="$(bashio::config 'hass_enable')"
+export HC2M_HASS_ENABLE
+HC2M_HASS_DISCOVERY="$(bashio::config 'hass_discovery')"
+export HC2M_HASS_DISCOVERY
+HC2M_HASS_DISCOVERY_REFRESH="$(bashio::config 'hass_discovery_refresh')"
+export HC2M_HASS_DISCOVERY_REFRESH
 # Only when set: empty leaves the birth topic to the daemon's default
 # (homeassistant/status); bashio yields "null" for an unset optional option.
 if bashio::config.has_value 'hass_birth_topic'; then
-  export HC2M_HASS_BIRTH_TOPIC="$(bashio::config 'hass_birth_topic')"
+  HC2M_HASS_BIRTH_TOPIC="$(bashio::config 'hass_birth_topic')"
+  export HC2M_HASS_BIRTH_TOPIC
 fi
-export HC2M_LANGUAGE="$(bashio::config 'language')"
-export HC2M_DEBUG="$(bashio::config 'debug')"
+HC2M_LANGUAGE="$(bashio::config 'language')"
+export HC2M_LANGUAGE
+HC2M_DEBUG="$(bashio::config 'debug')"
+export HC2M_DEBUG
 
 # --- Diagnostic web UI / Ingress (bind 0.0.0.0 so the Ingress proxy reaches it) ---
-export HC2M_WEB_ENABLE="$(bashio::config 'web_enable')"
+HC2M_WEB_ENABLE="$(bashio::config 'web_enable')"
+export HC2M_WEB_ENABLE
 export HC2M_WEB_BIND="0.0.0.0:8080"
 # 172.30.32.2 is the Supervisor, from which the Ingress proxy connects. It may
 # pass on any host name, and no other address is served: the page has no
@@ -107,7 +129,6 @@ fi
 PROFILES="/data/profiles"
 mkdir -p "${PROFILES}"
 INVENTORY="${PROFILES}/inventory.json"
-rm -f "${INVENTORY}"
 
 ZIP_SRC=""
 if bashio::config.has_value 'profile_zip'; then
@@ -121,22 +142,62 @@ elif ls "${SHARE_DIR}"/*.zip >/dev/null 2>&1; then
 fi
 if [ -n "${ZIP_SRC}" ]; then
   bashio::log.info "Parsing profiles from ${ZIP_SRC} -> ${PROFILES}"
-  if ! hc-util parse "${ZIP_SRC}" --out "${PROFILES}" --inventory "${INVENTORY}"; then
-    bashio::log.warning "hc-util parse failed; relying on explicit device fields."
+  # The keys of earlier starts stay until new ones are written completely, and
+  # an appliance whose ZIP is gone keeps its own: without its key the daemon
+  # would run without that appliance.
+  if hc-util parse "${ZIP_SRC}" --out "${PROFILES}" --inventory "${INVENTORY}.new"; then
+    if [ -f "${INVENTORY}" ] && (umask 077 && jq -s \
+      '.[1] as $new | [.[0][] | select(.haId as $h | all($new[]; .haId != $h))] + $new' \
+      "${INVENTORY}" "${INVENTORY}.new" > "${INVENTORY}.all" 2>/dev/null); then
+      mv -f "${INVENTORY}.all" "${INVENTORY}.new"
+    fi
+    sync
+    mv -f "${INVENTORY}.new" "${INVENTORY}"
+  else
+    bashio::log.warning "hc-util parse failed; using the keys of earlier starts and explicit device fields."
   fi
+  rm -f "${INVENTORY}.new" "${INVENTORY}.all"
+elif [ -f "${INVENTORY}" ]; then
+  bashio::log.info "No profile ZIP found; using the keys of earlier starts."
+fi
+
+# A damaged inventory costs the keys taken from it, and not the start.
+if [ -f "${INVENTORY}" ] && ! jq -e 'type == "array"' "${INVENTORY}" >/dev/null 2>&1; then
+  bashio::log.warning "${INVENTORY} cannot be read; copy the profile ZIP to ${SHARE_DIR} and restart the add-on. Until then only explicit device fields count."
+  INVENTORY=""
 fi
 
 # Look up a field from the inventory by haId (empty if absent).
 inv_get() { # $1=haId  $2=jq field
   [ -f "${INVENTORY}" ] || return 0
-  jq -r --arg h "$1" --arg f "$2" '(.[] | select(.haId==$h) | .[$f]) // empty' "${INVENTORY}" 2>/dev/null
+  jq -r --arg h "$1" --arg f "$2" 'first(.[] | select(.haId==$h) | .[$f]) // empty' "${INVENTORY}" 2>/dev/null || true
+}
+
+# A value as YAML: whatever characters it holds, it stays one string.
+yaml() { printf '%s' "$1" | jq -Rs .; }
+
+# Write a file that holds keys, and only when it changes. One that cannot be
+# written, as on a full disk, leaves the file of the last start, which is used.
+keep() { # $1=file  $2=content
+  if [ -f "$1" ] && [ "$(cat "$1")" = "$2" ]; then
+    chmod 600 "$1" 2>/dev/null || true # a release before wrote it readable for all
+    return 0
+  fi
+  if (umask 077 && printf '%s\n' "$2" > "$1.new") 2>/dev/null && sync && mv -f "$1.new" "$1"; then return 0; fi
+  rm -f "$1.new" 2>/dev/null || true
+  if [ ! -f "$1" ]; then
+    bashio::log.error "$1 cannot be written."
+    return 1
+  fi
+  bashio::log.warning "$1 cannot be written; using the one of the last start, without later changes of the options."
 }
 
 # --- Build devices.yaml from the 'devices' option list ---
 DEVICES="/data/devices.yaml"
-if [ -n "$(bashio::config 'devices|keys')" ]; then
-  echo "devices:" > "${DEVICES}"
-  for i in $(bashio::config 'devices|keys'); do
+keys="$(bashio::config 'devices|keys')"
+if [ -n "${keys}" ]; then
+  list="devices:"
+  for i in ${keys}; do
     name="$(bashio::config "devices[${i}].name")"
     host="$(bashio::config "devices[${i}].host")"
     ctype="$(bashio::config "devices[${i}].connection_type")"
@@ -160,23 +221,35 @@ if [ -n "$(bashio::config 'devices|keys')" ]; then
       [ -z "${desc}" ] && desc="${PROFILES}/${haid}.json"
     fi
 
-    {
-      echo "  - name: \"${name}\""
-      if [ -n "${haid}" ]; then echo "    haid: \"${haid}\""; fi
-      echo "    host: \"${host}\""
-      if [ -n "${ctype}" ]; then echo "    connection_type: ${ctype}"; fi
-      echo "    psk64: \"${psk}\""
-    } >> "${DEVICES}"
-    if [ -n "${iv}" ]; then echo "    iv64: \"${iv}\"" >> "${DEVICES}"; fi
-    if [ -n "${desc}" ]; then echo "    description: \"${desc}\"" >> "${DEVICES}"; fi
+    list="${list}
+  - name: $(yaml "${name}")
+    host: $(yaml "${host}")
+    psk64: $(yaml "${psk}")"
+    if [ -n "${haid}" ]; then
+      list="${list}
+    haid: $(yaml "${haid}")"
+    fi
+    if [ -n "${ctype}" ]; then
+      list="${list}
+    connection_type: $(yaml "${ctype}")"
+    fi
+    if [ -n "${iv}" ]; then
+      list="${list}
+    iv64: $(yaml "${iv}")"
+    fi
+    if [ -n "${desc}" ]; then
+      list="${list}
+    description: $(yaml "${desc}")"
+    fi
   done
+  keep "${DEVICES}" "${list}"
 else
   bashio::log.warning "No devices configured under 'devices'."
-  echo "devices: []" > "${DEVICES}"
+  keep "${DEVICES}" "devices: []"
 fi
 
 # Minimal config file; all scalar settings come from the HC2M_* env above.
-echo "{}" > /data/config.yaml
+keep /data/config.yaml "{}"
 
 bashio::log.info "Configuration prepared; MQTT ${HC2M_MQTT_SERVER}, topic ${HC2M_MQTT_TOPIC}."
 bashio::log.info "Web UI bound to ${HC2M_WEB_BIND} (served via Ingress)."

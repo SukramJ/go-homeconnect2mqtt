@@ -42,10 +42,10 @@
   "health.mqtt": "MQTT broker",
   "health.stale": "Stale appliances",
   "health.topic": "Topic",
+  "health.unusable": "Appliance left out",
   "nav.programs": "Programs",
   "nav.state": "State",
   "section.devices": "Appliances",
   "section.programs": "Programs & options",
-  "section.state": "Appliance state",
-  "status.degraded": "Degraded"
+  "section.state": "Appliance state"
 }

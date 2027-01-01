@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Zip-bomb guards for profile archives. A real archive is tiny — per
@@ -111,8 +112,9 @@ func ParseArchiveFile(zipPath string, logger *slog.Logger) ([]*DeviceProfile, er
 
 // ParseArchiveDir parses every *.zip in dir and aggregates the appliances.
 // An unparseable archive is skipped + logged (lenient loading), not fatal, so
-// one bad ZIP in the drop folder doesn't block the others. It errors only when
-// the directory holds no *.zip at all.
+// one bad ZIP in the drop folder doesn't block the others. Of an appliance that
+// is in several archives the one modified last counts; the others are logged.
+// It errors only when the directory holds no *.zip at all.
 func ParseArchiveDir(dir string, logger *slog.Logger) ([]*DeviceProfile, error) {
 	if logger == nil {
 		logger = slog.Default()
@@ -121,7 +123,13 @@ func ParseArchiveDir(dir string, logger *slog.Logger) ([]*DeviceProfile, error) 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidProfile, err)
 	}
+	type source struct {
+		file string
+		at   time.Time
+		pos  int // in all
+	}
 	var all []*DeviceProfile
+	from := map[string]source{} // by haId
 	var zips int
 	for _, e := range entries {
 		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".zip") {
@@ -133,7 +141,29 @@ func ParseArchiveDir(dir string, logger *slog.Logger) ([]*DeviceProfile, error) 
 			logger.Warn("profile.skip_archive", slog.String("file", e.Name()), slog.String("err", err.Error()))
 			continue
 		}
-		all = append(all, profs...)
+		var at time.Time
+		if info, err := e.Info(); err == nil {
+			at = info.ModTime()
+		}
+		for _, p := range profs {
+			src := source{file: e.Name(), at: at, pos: len(all)}
+			former, twice := from[p.HaID]
+			if !twice {
+				all = append(all, p)
+				from[p.HaID] = src
+				continue
+			}
+			passed := src
+			if !at.Before(former.at) {
+				src.pos = former.pos
+				all[src.pos], from[p.HaID], passed = p, src, former
+			}
+			logger.Warn("profile.appliance_twice",
+				slog.String("haid", p.HaID),
+				slog.String("used", from[p.HaID].file),
+				slog.String("passed_over", passed.file),
+				slog.String("note", "the archive modified last is used; remove the other one"))
+		}
 	}
 	if zips == 0 {
 		return nil, fmt.Errorf("%w: no *.zip in %s", ErrInvalidProfile, dir)

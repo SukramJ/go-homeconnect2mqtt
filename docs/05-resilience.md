@@ -31,7 +31,11 @@ drops the connection (HA no. 42, 44, 287, 293, 339, 403; WS no. 41).
 - Starting does not wait for an appliance.
 - Each appliance has a goroutine of its own; a panic in it is caught and
   restarts that appliance only.
-- The log line of a failed attempt is limited to one in 30 seconds.
+- A connection that ends within a minute counts as a failed attempt, so an
+  appliance that accepts and drops is not asked every second.
+- An appliance that answers pings and no requests is given up after two requests
+  without an answer, and connected anew.
+- The log names a failed attempt once an hour; the others are at `debug`.
 
 ### FK-2 — An encrypted connection out of step
 
@@ -127,6 +131,18 @@ with a list of features does not have it.
 **Done:** every feature of the profile is published, and writable ones have a
 `set` topic. The lists of this project add names, units and classes, and decide
 what Home Assistant discovery shows (`04-device-mapping.md` §1b).
+
+### Beside the appliances
+
+- **Broker:** the appliances and the web page do not wait for it. A subscription
+  or a publish it refuses is made again with a growing pause of at most 30 seconds.
+- **Home Assistant:** when it announces its start, every document is sent again.
+- **One unusable entry** in `devices.yaml`, or a description that cannot be read,
+  costs this appliance only. The log, the start report and the page name it. The
+  start ends when it is the only one. Two entries that clash end the start as well, because nothing says which one is meant.
+- **Full disk:** descriptions and keys are written beside the former file and
+  then replace it. The add-on writes only what changes and goes on with the files
+  of the last start.
 
 ---
 

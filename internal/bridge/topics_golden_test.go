@@ -193,6 +193,8 @@ type subRecorder struct {
 	// passes that each published once look identical whether they ran
 	// together or one after the other.
 	onPublish func(topic string)
+	// refuse is how many of the next subscriptions this stub refuses.
+	refuse int
 }
 
 // setFail makes the stub refuse one topic. Empty clears the refusal.
@@ -314,6 +316,11 @@ func (s *subRecorder) setOnPublish(f func(topic string)) {
 
 func (s *subRecorder) Subscribe(_ context.Context, filter string, qos mqtt.QoS, h mqtt.MessageHandler, opts ...mqtt.SubscribeOption) (mqtt.SubscribeResult, error) {
 	s.mu.Lock()
+	if s.refuse > 0 {
+		s.refuse--
+		s.mu.Unlock()
+		return mqtt.SubscribeResult{}, errors.New("subRecorder: refused " + filter)
+	}
 	defer s.mu.Unlock()
 	s.filters = append(s.filters, filterQoS{filter, int(qos), optionNames(opts)})
 	if s.handlers == nil {

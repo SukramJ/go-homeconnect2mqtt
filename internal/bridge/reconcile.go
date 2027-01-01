@@ -143,7 +143,7 @@ func (b *Bridge) reconcileOrphans(ctx context.Context, device string, published 
 			delete(b.reconciling, device)
 			b.reconcileMu.Unlock()
 		}()
-		b.reconcileOrphansOnce(ctx, device, published)
+		b.guard("reconcile", func() { b.reconcileOrphansOnce(ctx, device, published) })
 	}()
 }
 
@@ -240,9 +240,12 @@ func (b *Bridge) retract(ctx context.Context, topics []string) int {
 		pctx, cancel := context.WithTimeout(ctx, publishTimeout)
 		err := b.plane.Retract(pctx, topic)
 		cancel()
-		if err == nil {
-			cleared++
+		if err != nil {
+			b.logger.Log(ctx, b.publishLevel(), "bridge.retract", slog.String("topic", topic), slog.String("err", err.Error()),
+				slog.String("note", "made up with the appliance's next connection"))
+			continue
 		}
+		cleared++
 	}
 	return cleared
 }

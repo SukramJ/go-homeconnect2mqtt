@@ -558,6 +558,10 @@ func (d *Discovery) PublishDeviceBundle(
 	return topic, LiveComponents(b), withheld, nil
 }
 
+// ErrNotSent marks a document that passed every check here and that the publish
+// plane or the broker did not take.
+var ErrNotSent = errors.New("hass: device document not sent")
+
 // publishBundle is PublishDeviceBundle's gates and its write, separated
 // from the render so a test can drive them with a document of its own.
 //
@@ -597,7 +601,7 @@ func (d *Discovery) publishBundle(ctx context.Context, device string, b *discove
 			slog.String("device", device), slog.String("topic", topic),
 			slog.Int("components", live), slog.Int("tombstones", len(b.Components)-live),
 			slog.String("err", err.Error()))
-		return topic, nil, err
+		return topic, nil, fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 	d.logger.Info("hass.bundle_published",
 		slog.String("device", device), slog.String("topic", topic),
@@ -640,9 +644,10 @@ func (d *Discovery) publishBundle(ctx context.Context, device string, b *discove
 //
 // The removed component is OMITTED, never tombstoned, and that is the whole
 // safety argument. Home Assistant reads a platform-only entry as "delete
-// this entity, with its history"; it reads an absent key as nothing at all
-// (TestOmittingAComponentDoesNotRemoveIt), so the entity it already has
-// stays, stale, until a release renders it validly again. The tombstones
+// this entity" and its registry entry with it. An absent key costs no more: up to
+// 2026.12 nothing at all, so the entity it already has stays, stale; from
+// 2027.1 on it is the same removal. The entity id, name and area then return
+// with the unique id, as soon as a document has the component again. The tombstones
 // of this document were applied before this runs, against the component
 // set that still held the key, so none was written for it; the live set
 // the caller records as the next prior state does not hold it, so the next
@@ -708,8 +713,8 @@ func (d *Discovery) validateBundle(device, topic string, b *discovery.Bundle) ([
 // there is nothing to remove.
 //
 // A component is attributed whatever it is: a live one, one without a
-// platform or a unique_id, or a removal entry. Omitting any of them is inert
-// in Home Assistant (TestOmittingAComponentDoesNotRemoveIt).
+// platform or a unique_id, or a removal entry. What omitting it costs is
+// at [Discovery.validateBundle].
 func invalidComponents(b *discovery.Bundle, ve *discovery.ValidationError) (map[string][]string, bool) {
 	out := map[string][]string{}
 	for _, issue := range ve.Issues {
@@ -968,16 +973,25 @@ func (d *Discovery) isIdentityAnchor(topic string) bool {
 	if !ok {
 		return false
 	}
-	if item, ok := strings.CutPrefix(rel, hatopic.FunctionStatus+"/"); ok {
-		if haID, ok := strings.CutSuffix(item, "/online"); ok && singleLevel(haID) {
-			return true
-		}
+	if _, ok := d.onlineOf(topic); ok {
+		return true
 	}
 	device, ok := strings.CutSuffix(rel, "/availability")
 	if !ok {
 		return false
 	}
 	return singleLevel(device)
+}
+
+// onlineOf is the haId of an appliance's `online` item under this instance's
+// name.
+func (d *Discovery) onlineOf(topic string) (haID string, ok bool) {
+	rel, ok := strings.CutPrefix(topic, d.rootTopic+"/"+hatopic.FunctionStatus+"/")
+	if !ok {
+		return "", false
+	}
+	haID, ok = strings.CutSuffix(rel, "/online")
+	return haID, ok && singleLevel(haID)
 }
 
 func singleLevel(s string) bool { return s != "" && !strings.Contains(s, "/") }
@@ -1004,10 +1018,9 @@ type retainedConfig struct {
 }
 
 func (c retainedConfig) topics() []string {
-	out := make([]string, 0, 3+len(c.Availability))
-	out = append(out, c.StateTopic, c.CommandTopic, c.AvailabilityTopic)
+	out := make([]string, 0, len(c.Availability))
 	for _, a := range c.Availability {
 		out = append(out, a.Topic)
 	}
-	return out
+	return append(out, c.StateTopic, c.CommandTopic, c.AvailabilityTopic)
 }

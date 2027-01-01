@@ -6,7 +6,8 @@ package profile
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+
+	"github.com/SukramJ/go-homeconnect2mqtt/internal/atomicfile"
 )
 
 // InventoryEntry is one appliance's onboarding data extracted from a profile
@@ -29,6 +30,7 @@ type InventoryEntry struct {
 // auto-fill per-device keys from the profile ZIPs; it stays on the local host
 // and is NEVER logged or published (the redaction rule applies to logs/MQTT,
 // not to this local runtime file, which mirrors the existing /data/devices.yaml).
+// The former file stays whole until the new one is complete.
 func WriteInventory(path string, profiles []*DeviceProfile) error {
 	entries := make([]InventoryEntry, 0, len(profiles))
 	for _, p := range profiles {
@@ -47,24 +49,8 @@ func WriteInventory(path string, profiles []*DeviceProfile) error {
 	if err != nil {
 		return fmt.Errorf("profile: marshal inventory: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // operator-chosen inventory path
-	if err != nil {
-		return fmt.Errorf("profile: write inventory %s: %w", path, err)
-	}
-	// The 0600 create mode applies only to a newly created file; chmod
-	// explicitly so a pre-existing lax-mode file is tightened before the
-	// PSK/IV secrets are written into it (truncate-in-place keeps working
-	// without write permission on the parent directory and preserves a
-	// symlinked path).
-	if err := f.Chmod(0o600); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("profile: chmod inventory %s: %w", path, err)
-	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("profile: write inventory %s: %w", path, err)
-	}
-	if err := f.Close(); err != nil {
+	atomicfile.RemoveLeftovers(path)
+	if err := atomicfile.Write(path, data); err != nil {
 		return fmt.Errorf("profile: write inventory %s: %w", path, err)
 	}
 	return nil

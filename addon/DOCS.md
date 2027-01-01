@@ -27,7 +27,7 @@ For a standard Home Assistant install with the Mosquitto broker:
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `profile_zip` | str | `""` | Optional explicit path to ONE profile ZIP. If empty, **every `*.zip` in `/share/homeconnect`** is parsed on start. Either way you get `/data/profiles/<haId>.json` descriptions plus a keys inventory used to auto-fill `devices`. |
+| `profile_zip` | str | `""` | Optional explicit path to ONE profile ZIP. If empty, **every `*.zip` in `/share/homeconnect`** is parsed on start. Either way you get `/data/profiles/<haId>.json` descriptions plus a keys inventory used to auto-fill `devices`. The inventory stays in the add-on's `/data`: an appliance keeps its key when its ZIP is removed, and a new ZIP replaces it. |
 | `devices` | list | `[]` | One entry per appliance (see below). |
 | `mqtt_server` | str | `""` | MQTT broker host or full URL. **Leave empty** to auto-use the Home Assistant MQTT broker. Credentials go in `mqtt_login` / `mqtt_password`: a URL carrying them (`tcp://user:pass@host:1883`) is refused at connect. |
 | `mqtt_port` | int | `1883` | MQTT broker port (only used when `mqtt_server` is a bare host). |
@@ -68,7 +68,7 @@ plaintext connection (the add-on logs `config.mqtt_tls_ignored`).
 | --- | --- | --- |
 | `name` | str | The appliance's name in Home Assistant, and the slug of its discovery document. **Required.** |
 | `host` | str | Appliance LAN IP (or hostname). **Required** (not in the profile). |
-| `haid` | str? | Appliance haId — the device segment of every MQTT topic. With the ZIP in `/share/homeconnect` this alone auto-fills `connection_type`, `psk64`/`iv64` and `description`. Without it the haId is read from the description the add-on parsed, else from the description's file name (`<haId>.json`, logged at warn); only when none of these yields an haId does the add-on refuse to start, naming the device. |
+| `haid` | str? | Appliance haId — the device segment of every MQTT topic. With the ZIP in `/share/homeconnect` this alone auto-fills `connection_type`, `psk64`/`iv64` and `description`. Without it the haId is read from the description the add-on parsed, else from the description's file name (`<haId>.json`, logged at warn); when none of these yields an haId, the add-on runs without this appliance, which the log and the page name; if it is the only one, the add-on ends. |
 | `connection_type` | list(AES\|TLS)? | Optional; auto-filled from the ZIP via `haid`. `AES` (newer) or `TLS` (older). |
 | `psk64` | password? | Optional; auto-filled from the ZIP via `haid`. The pre-shared key. |
 | `iv64` | password? | Optional; AES only; auto-filled from the ZIP. |
@@ -123,8 +123,8 @@ username and password are the ones the MQTT service hands this add-on):
 mosquitto_pub -h core-mosquitto -u <user> -P <password>   -t 'homeassistant/device/geschirrspuler/config' -r -n
 ```
 
-**Removing an entity.** A device document does not delete a component by
-leaving it out, so a feature you exclude in `mapping.yaml`, or lose by
+**Removing an entity.** Up to 2026.12 Home Assistant does not delete a component
+that a device document leaves out (from 2027.1 on it does), so a feature you exclude in `mapping.yaml`, or lose by
 switching `hass_discovery` from `full` to `curated`, is *tombstoned* instead:
 the document carries an entry for it holding a platform and nothing else,
 which is Home Assistant's own form for a removal, and the entity is deleted.
@@ -210,3 +210,15 @@ its `code`, `responsibility` and `summary` — for a notification.
   the add-on container, so the profile's mDNS default host won't resolve.
 - An appliance that is off/asleep shows as `offline` and reconnects
   automatically — it never blocks the other appliances.
+- Switch on **Watchdog** on the add-on's page, so that Home Assistant starts the
+  add-on again after a crash.
+- An appliance whose entry or description cannot be used is left out; the others
+  run, and the page names it.
+- The keys from your ZIPs are kept in `/data` and are part of the add-on's backup.
+  `/share` is a folder of its own in the backup. Before you go back to 0.27.0 or
+  older, put the ZIPs into `/share/homeconnect`: those releases delete the stored
+  keys at every start and read them from the ZIPs.
+- An appliance you take out of `devices` becomes unavailable and keeps its entities
+  and their history until you delete it. One that gets a new `name` gets new
+  entities, and those of the former name are removed. With `hass_enable` off the
+  entities stay; clear the discovery documents by hand if you want them gone.

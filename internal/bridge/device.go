@@ -10,9 +10,8 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
-
-	"sukramj.dev/go-hamqtt/discovery"
 
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/hass"
 	"github.com/SukramJ/go-homeconnect2mqtt/internal/homeconnect"
@@ -73,6 +72,17 @@ type Device struct {
 	// its `connection_state` and `online` items. See [Bridge.reassertLink].
 	linkMu sync.Mutex
 	link   deviceLink
+
+	// documentOwed says that the device's document did not reach the broker.
+	documentOwed atomic.Bool
+}
+
+// declare runs fn, which publishes d's link, under the link's lock. A panic in
+// it must not leave the lock behind: the restarted worker takes it again.
+func (d *Device) declare(fn func()) {
+	d.linkMu.Lock()
+	defer d.linkMu.Unlock()
+	fn()
 }
 
 // deviceLink is what the two link items should say right now. Each half is
@@ -374,20 +384,44 @@ func (b *Bridge) onState(d *Device, s homeconnect.ConnectionState) {
 	if s == homeconnect.StateReconnecting {
 		b.noteDrop(d)
 	}
-	d.linkMu.Lock()
-	d.link.state = s
-	b.publish(d.topics.ConnectionState(), string(s))
-	d.linkMu.Unlock()
-	if connected {
+	d.declare(func() {
+		d.link.state = s
+		b.publish(d.topics.ConnectionState(), string(s))
+	})
+	if connected && !b.holdDocument() {
 		b.publishDiscovery(context.Background(), d)
 	}
-	d.linkMu.Lock()
-	d.link.online, d.link.onlineKnown = connected, true
-	b.publish(d.topics.Online(), connected)
-	d.linkMu.Unlock()
+	d.declare(func() {
+		d.link.online, d.link.onlineKnown = connected, true
+		b.publish(d.topics.Online(), connected)
+	})
 	b.setDeviceConnected(d, connected)
 	if b.state != nil {
 		b.state.SetConnectionState(d.name, string(s), connected)
+	}
+}
+
+// holdDocument reports that a document would be written for nothing now: without
+// a broker, whose next connection publishes every one, or before the one-shot
+// refresh has finished, after which the held ones go out.
+func (b *Bridge) holdDocument() bool {
+	if b.brokerAway() {
+		return true
+	}
+	if !b.running.Load() {
+		return false
+	}
+	select {
+	case <-b.started:
+		return false
+	default:
+	}
+	b.heldBack.Store(true)
+	select {
+	case <-b.started:
+		return false // released in between, perhaps without having seen it
+	default:
+		return true
 	}
 }
 
@@ -446,24 +480,13 @@ func (b *Bridge) requeueValues(d *Device) {
 // connected. The reachability of each single appliance is its own `online`
 // item (mqtt-smarthome 2.0 §3.1), and every entity reads both.
 //
-// The lock is held across the publish so two workers' transitions reach
-// the broker in the order their levels were computed in.
+// The level is computed by the one that sends it, so the last one sent is that
+// of the latest transition; see [Bridge.pushLevel].
 func (b *Bridge) setDeviceConnected(d *Device, connected bool) {
 	b.linkMu.Lock()
-	defer b.linkMu.Unlock()
 	b.linked[d.haID] = connected
-	level := discovery.ConnectedBroker
-	for _, up := range b.linked {
-		if up {
-			level = discovery.ConnectedOperational
-			break
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
-	defer cancel()
-	if err := b.plane.SetConnected(ctx, level); err != nil {
-		b.logger.Warn("bridge.connected_failed", slog.Int("level", level), slog.String("err", err.Error()))
-	}
+	b.linkMu.Unlock()
+	b.pushLevel()
 }
 
 // publishDiscovery emits one retained Home Assistant device document for a
@@ -513,6 +536,7 @@ func (b *Bridge) publishDiscovery(parent context.Context, d *Device) {
 		b.logger.Warn("bridge.discovery_sweep_skipped",
 			slog.String("device", d.name),
 			slog.String("reason", "the device document was not published"))
+		b.documentFailed(d, err)
 		return
 	}
 	if !b.documentIsDeclared(topic) {
@@ -526,6 +550,7 @@ func (b *Bridge) publishDiscovery(parent context.Context, d *Device) {
 	// after both gates, for the same reason they exist: a document that was
 	// not published did not become anybody's previous document.
 	b.prior.record(rt, node, live)
+	b.clearFormer(parent, d)
 	// A component the document had to withhold is not an orphan: its
 	// retained per-entity config, if an older release left one, is the
 	// entity Home Assistant still has, and clearing it would delete that
@@ -571,6 +596,7 @@ func (b *Bridge) publish(topic string, value any) {
 	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
 	defer cancel()
 	if err := b.plane.PublishStatus(ctx, topic, value); err != nil {
-		b.logger.Warn("bridge.publish", slog.String("topic", topic), slog.String("err", err.Error()))
+		b.logger.Log(ctx, b.publishLevel(), "bridge.publish", slog.String("topic", topic), slog.String("err", err.Error()))
+		b.noteFailed()
 	}
 }

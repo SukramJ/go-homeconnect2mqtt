@@ -45,6 +45,32 @@ type priorDocuments struct {
 	// read on this connection yet.
 	rt   *publisher.Runtime
 	docs map[string]map[string]discovery.Component
+
+	// former are the topics of documents this instance's appliances had under
+	// other names, by haId, until they are retracted; see
+	// [Bridge.clearFormer]. searched is set once a window has looked for them
+	// until its end: one that stops at the configured documents may miss them.
+	former   map[string][]string
+	searched bool
+}
+
+// takeFormer returns and forgets the former documents of haID.
+func (p *priorDocuments) takeFormer(haID string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	topics := p.former[haID]
+	delete(p.former, haID)
+	return topics
+}
+
+// keepFormer remembers a former document that could not be retracted.
+func (p *priorDocuments) keepFormer(haID, topic string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.former == nil {
+		p.former = map[string][]string{}
+	}
+	p.former[haID] = append(p.former[haID], topic)
 }
 
 // forConnection reports the previous components of one device document,
@@ -61,7 +87,7 @@ func (p *priorDocuments) forConnection(
 	ctx context.Context,
 	rt *publisher.Runtime,
 	nodeID string,
-	read func(context.Context) map[string]map[string]discovery.Component,
+	read func(ctx context.Context, all bool) (docs map[string]map[string]discovery.Component, former map[string][]string, err error),
 ) map[string]discovery.Component {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -70,8 +96,12 @@ func (p *priorDocuments) forConnection(
 		// per connection. A retry loop in front of the migration would
 		// spend a fleet-wide snapshot window per appliance to learn the
 		// same thing.
-		p.docs = read(ctx)
-		p.rt = rt
+		docs, former, err := read(ctx, !p.searched)
+		p.docs, p.rt = docs, rt
+		p.searched = p.searched || err == nil
+		if len(former) > 0 {
+			p.former = former
+		}
 	}
 	return p.docs[nodeID]
 }
@@ -141,8 +171,20 @@ func (p *priorDocuments) record(rt *publisher.Runtime, nodeID string, live map[s
 // Home Assistant. Two instances that share one MQTT_TOPIC root are not
 // separable by this rule or any other, and the answer there is
 // configuration, not code.
-func (b *Bridge) readPriorDocuments(ctx context.Context) map[string]map[string]discovery.Component {
+//
+// # Former names
+//
+// The same window finds the documents of appliances that were renamed: their
+// node id is not configured, and their components name a configured appliance's
+// haId under this instance's own name. With all it stays open to its end, so
+// that one is not missed because every configured document came first.
+func (b *Bridge) readPriorDocuments(ctx context.Context, all bool) (docs map[string]map[string]discovery.Component, formerTopics map[string][]string, err error) {
 	out := map[string]map[string]discovery.Component{}
+	former := map[string][]string{}
+	served := make(map[string]bool, len(b.devices))
+	for _, d := range b.devices {
+		served[d.haID] = true
+	}
 	var mu sync.Mutex
 	filter := b.hass.BundleFilter()
 	// What this window is waiting for, so it can stop waiting. The
@@ -160,7 +202,7 @@ func (b *Bridge) readPriorDocuments(ctx context.Context) map[string]map[string]d
 	for _, d := range b.devices {
 		want[b.hass.BundleNodeID(d.name)] = true
 	}
-	err := b.plane.Snapshot(ctx, filter, reconcileCollectWindow.Get(), func(topic string, payload []byte) bool {
+	err = b.plane.Snapshot(ctx, filter, reconcileCollectWindow.Get(), func(topic string, payload []byte) bool {
 		// Runs on the transport's read loop: cheap, and it publishes
 		// nothing.
 		node, ok := b.hass.BundleNodeIDOf(topic)
@@ -173,7 +215,16 @@ func (b *Bridge) readPriorDocuments(ctx context.Context) map[string]map[string]d
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		if !want[node] {
+			if haID, ok := b.hass.ApplianceOf(comps); ok && served[haID] {
+				former[haID] = append(former[haID], topic)
+			}
+			return false
+		}
 		out[node] = comps
+		if all {
+			return false
+		}
 		for node := range want {
 			if _, have := out[node]; !have {
 				return false
@@ -186,15 +237,15 @@ func (b *Bridge) readPriorDocuments(ctx context.Context) map[string]map[string]d
 	if err != nil {
 		// Logged, never returned: whatever the window DID collect is still
 		// usable, and what it missed simply is not tombstoned.
-		b.logger.Warn("bridge.discovery_prior_read",
+		b.logger.Log(ctx, b.publishLevel(), "bridge.discovery_prior_read",
 			slog.String("filter", filter), slog.Int("documents", len(out)),
 			slog.String("err", err.Error()),
 			slog.String("consequence",
 				"a component this daemon has stopped publishing stays in Home Assistant as a "+
 					"phantom entity until a later connection reads the document successfully"))
-		return out
+		return out, former, err
 	}
 	b.logger.Debug("bridge.discovery_prior_read",
 		slog.String("filter", filter), slog.Int("documents", len(out)))
-	return out
+	return out, former, nil
 }

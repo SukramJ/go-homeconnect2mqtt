@@ -14,9 +14,9 @@ import (
 // what is gone: a component this daemon stops publishing is REMOVED from
 // Home Assistant instead of being left behind.
 //
-// A device document does not delete a component by omitting it. Home
-// Assistant removes one when its entry is present and carries a platform
-// and nothing else, so "what did the previous document declare that this
+// Up to 2026.12 Home Assistant does not delete a component a device document
+// omits, from 2027.1 on it does. Every release removes one whose entry is
+// present and carries a platform and nothing else, so "what did the previous document declare that this
 // one does not" is a question that has to be answered before the answer is
 // overwritten — and this daemon has no memory of it. The catalogue is
 // compiled in, nothing is persisted, and the orphan sweep runs AFTER the
@@ -111,6 +111,33 @@ func (d *Discovery) BundleComponents(payload []byte) map[string]discovery.Compon
 		return nil
 	}
 	return out
+}
+
+// ApplianceOf is the haId of the appliance a document's components belong to, as
+// their topics under this instance's own name say. ok is false when they name
+// none, as before 0.15.0, or more than one.
+func (d *Discovery) ApplianceOf(comps map[string]discovery.Component) (haID string, ok bool) {
+	for key := range comps {
+		raw, err := json.Marshal(comps[key])
+		if err != nil {
+			return "", false
+		}
+		var cfg retainedConfig
+		if json.Unmarshal(raw, &cfg) != nil {
+			return "", false
+		}
+		for _, topic := range cfg.topics() {
+			id, found := d.onlineOf(topic)
+			switch {
+			case !found || id == haID:
+			case haID != "":
+				return "", false
+			default:
+				haID = id
+			}
+		}
+	}
+	return haID, haID != ""
 }
 
 // LiveComponents is the component set a published document actually

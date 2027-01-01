@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SukramJ/go-bridgeui/diagreport"
@@ -70,7 +71,29 @@ type connState struct {
 	dropped chan struct{}
 	hbDone  chan struct{}
 	cancel  context.CancelFunc
+	// ctx ends with the connection.
+	ctx context.Context //nolint:containedctx // the lifetime of the connection, not of a call
+
+	// ready is set when the handshake is complete; guarded by Session.mu.
+	ready bool
+	// unanswered counts the requests in a row that got no answer since.
+	unanswered atomic.Int32
+	// repeats are the initial queries that are asked again.
+	repeats sync.WaitGroup
 }
+
+// maxUnanswered is how many requests in a row may stay without an answer. An
+// appliance whose application hangs may still answer the ping, and its values
+// would be shown as live for ever.
+const maxUnanswered = 2
+
+// The initial queries an appliance refuses are repeated with a pause that
+// doubles from the first to the longest, this many times.
+const (
+	queryRetryFirst = 5 * time.Second
+	queryRetryMax   = 5 * time.Minute
+	queryRetries    = 10
+)
 
 // NewSession builds a session around socket.
 func NewSession(socket Socket, cfg SessionConfig) *Session {
@@ -149,6 +172,7 @@ func (s *Session) Connect(ctx context.Context) error {
 		recvErr: make(chan error, 1),
 		dropped: make(chan struct{}),
 		cancel:  cancel,
+		ctx:     loopCtx,
 	}
 	s.mu.Lock()
 	s.cur = cs
@@ -165,7 +189,31 @@ func (s *Session) Connect(ctx context.Context) error {
 		s.mu.Unlock()
 		go s.heartbeatLoop(loopCtx, cs, hb)
 	}
+	s.mu.Lock()
+	cs.ready = true
+	s.mu.Unlock()
 	return nil
+}
+
+// current is the connection whose handshake is complete, nil when there is none.
+func (s *Session) current() *connState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur == nil || !s.cur.ready {
+		return nil
+	}
+	return s.cur
+}
+
+// noteUnanswered counts a request on cs that got no answer and ends the
+// connection at [maxUnanswered].
+func (s *Session) noteUnanswered(cs *connState) {
+	if cs == nil || cs.unanswered.Add(1) != maxUnanswered {
+		return
+	}
+	s.logger.Warn("homeconnect.no_answers", slog.Int("requests", maxUnanswered),
+		slog.String("consequence", "the connection is made anew"))
+	cs.cancel() // ends the receive loop, which reports the drop
 }
 
 // exchangeErr marks err as an ErrHandshakeTimeout when the time of the whole
@@ -189,8 +237,8 @@ func (s *Session) Close() error {
 }
 
 // teardownCurrent stops the current connection attempt's goroutines (the
-// receive loop and, if started, the heartbeat probe) and closes the socket.
-// It joins both goroutines before returning, so a later redial can never
+// receive loop and, if started, the heartbeat probe and the repeated queries)
+// and closes the socket. It joins them before returning, so a later redial can never
 // race a stale loop — in particular a stale heartbeat that decided to close
 // the shared socket must have done so before a successor connection exists.
 func (s *Session) teardownCurrent() {
@@ -207,6 +255,7 @@ func (s *Session) teardownCurrent() {
 	if prev.hbDone != nil {
 		<-prev.hbDone
 	}
+	prev.repeats.Wait()
 }
 
 func (s *Session) resetState() {
@@ -314,6 +363,7 @@ func (s *Session) heartbeatLoop(ctx context.Context, cs *connState, done chan<- 
 
 func (s *Session) dispatch(msg *Message, cs *connState) {
 	if msg.Action == ActionResponse {
+		cs.unanswered.Store(0)
 		if p, ok := s.takePending(msg.MsgID); ok {
 			p.deliver(msg)
 			return
@@ -481,7 +531,8 @@ func (s *Session) handshake(ctx context.Context, cs *connState) error {
 // PostConnectInit asks for the description changes and the mandatory values.
 // apply gets each answer on the receive loop, so a change the appliance
 // reports right after an answer is applied after it. A 500 is tolerated
-// (docs/01 §6.3): it is logged, and the connection stays up.
+// (docs/01 §6.3): the connection stays up, and the query is repeated in the
+// background, because until it is answered the values are those from before.
 func (s *Session) PostConnectInit(ctx context.Context, apply func(*Message)) error {
 	for _, resource := range []string{"/ro/allDescriptionChanges", "/ro/allMandatoryValues"} {
 		_, err := s.sendSyncApply(ctx, &Message{Resource: resource, Action: ActionGet}, apply)
@@ -491,9 +542,38 @@ func (s *Session) PostConnectInit(ctx context.Context, apply func(*Message)) err
 		if !tolerableInit(err) {
 			return exchangeErr(ctx, err)
 		}
-		s.logger.Warn("homeconnect."+strings.TrimPrefix(resource, "/ro/"), slog.String("err", err.Error()))
+		s.logger.Warn("homeconnect."+strings.TrimPrefix(resource, "/ro/"), slog.String("err", err.Error()),
+			slog.String("note", "asked again until the appliance answers"))
+		if cs := s.current(); cs != nil {
+			cs.repeats.Go(func() { s.repeatQuery(cs, resource, apply) })
+		}
 	}
 	return nil
+}
+
+// repeatQuery asks for resource until the appliance answers, cs ends or
+// [queryRetries] are used up.
+func (s *Session) repeatQuery(cs *connState, resource string, apply func(*Message)) {
+	name := "homeconnect." + strings.TrimPrefix(resource, "/ro/")
+	pause := queryRetryFirst
+	for range queryRetries {
+		select {
+		case <-cs.ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+		_, err := s.sendSyncApply(cs.ctx, &Message{Resource: resource, Action: ActionGet}, apply)
+		if err == nil {
+			s.logger.Info(name, slog.String("note", "answered now"))
+			return
+		}
+		s.logger.Debug(name, slog.String("err", err.Error()))
+		pause = min(2*pause, queryRetryMax)
+	}
+	if cs.ctx.Err() == nil {
+		s.logger.Error(name, slog.String("consequence",
+			"the appliance refused the query every time; its values may be older than the connection until each one changes"))
+	}
 }
 
 // tolerableInit reports whether a post-init error should be logged and
@@ -506,12 +586,17 @@ func tolerableInit(err error) bool {
 // WriteValues issues a POST /ro/values with the given data items and
 // returns the correlated response (docs/01-protocol.md §7).
 func (s *Session) WriteValues(ctx context.Context, data []map[string]any) (*Message, error) {
-	return s.sendSync(ctx, &Message{Resource: "/ro/values", Action: ActionPost, Data: data})
+	return s.SendRaw(ctx, &Message{Resource: "/ro/values", Action: ActionPost, Data: data})
 }
 
 // SendRaw issues an arbitrary request and returns the correlated response;
-// the program-start paths of Appliance use it.
+// the program-start paths of Appliance use it. Until the handshake is complete
+// it is refused like a request without a connection: the session has no message
+// numbers of its own before that.
 func (s *Session) SendRaw(ctx context.Context, m *Message) (*Message, error) {
+	if s.current() == nil {
+		return nil, cryptoErrf(reasonNotConnected)
+	}
 	return s.sendSync(ctx, m)
 }
 
@@ -536,6 +621,7 @@ func (s *Session) sendSync(ctx context.Context, m *Message) (resp *Message, err 
 // sendSyncApply does.
 func (s *Session) sendSyncApply(ctx context.Context, m *Message, apply func(*Message)) (resp *Message, err error) {
 	s.resolveDefaults(m, true)
+	cs := s.current()
 	if rec := diagreport.FromContext(ctx); rec != nil {
 		start := time.Now()
 		defer func() { rec.Message(exchange(m, resp, err, start)) }()
@@ -569,6 +655,7 @@ func (s *Session) sendSyncApply(ctx context.Context, m *Message, apply func(*Mes
 		}
 		return resp, nil
 	case <-time.After(s.cfg.SendTimeout):
+		s.noteUnanswered(cs)
 		return nil, fmt.Errorf("%w for %s (msgID %d)", ErrResponseTimeout, m.Resource, m.MsgID)
 	case <-ctx.Done():
 		return nil, ctx.Err()

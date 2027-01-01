@@ -62,6 +62,10 @@ func Classify(r *diagreport.Report, err error) (diagreport.Code, []string, bool)
 	return "", nil, false
 }
 
+// CheckAppliance is the start report's finding for an entry of devices.yaml the
+// bridge runs without.
+const CheckAppliance = "appliance"
+
 // failedStep names the last failed step of r, "" when none failed.
 func failedStep(r *diagreport.Report) string {
 	for i := len(r.Steps) - 1; i >= 0; i-- {

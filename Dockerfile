@@ -32,7 +32,8 @@ RUN go build -trimpath -tags tlspsk \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.Version=${VERSION} \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.Commit=${COMMIT} \
         -X github.com/SukramJ/go-homeconnect2mqtt/internal/version.BuildDate=${BUILD_DATE}" \
-      -o /out/hc-util ./cmd/hc-util
+      -o /out/hc-util ./cmd/hc-util && \
+    mkdir /out/data
 
 # ---------- Stage 2: runtime ----------
 FROM alpine:3.25
@@ -45,8 +46,12 @@ WORKDIR /app
 COPY --from=builder /out/homeconnect2mqtt /out/hc-util /app/
 COPY --from=builder /src/config-template.yaml /src/devices-template.yaml /src/mapping.yaml /src/LICENSE /src/NOTICE.md /app/
 COPY --from=builder /src/licenses /app/licenses
-VOLUME ["/config"]
-ENV XDG_CONFIG_HOME=/config
+# /data is for what the daemon writes, the diagnostic reports. It belongs to the
+# user the daemon runs as, and a new named volume takes that over.
+COPY --from=builder --chown=nonroot:nonroot /out/data /data
+VOLUME ["/config", "/data"]
+ENV XDG_CONFIG_HOME=/config \
+    HC2M_DATA_DIR=/data
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/app/homeconnect2mqtt"]
